@@ -311,6 +311,11 @@ body {
 .tweet-action:hover { color: #1d9bf0; }
 .tweet-action:hover svg { fill: #1d9bf0; }
 
+.tweet-action.liked { color: #f91880; }
+.tweet-action.liked svg { fill: #f91880; }
+.tweet-action.like-btn:hover { color: #f91880; }
+.tweet-action.like-btn:hover svg { fill: #f91880; }
+
 /* Not found tweet */
 .tweet.not-found { opacity: 0.5; }
 .tweet.not-found .tweet-text {
@@ -539,6 +544,7 @@ body {
             <button class="filter-btn" data-filter="text">テキストのみ</button>
             <button class="filter-btn" data-filter="media">メディア付き</button>
             <button class="filter-btn" data-filter="not_found">未取得</button>
+            <button class="filter-btn" data-filter="liked">❤ いいね</button>
             <select class="year-select" id="yearFilter">
                 <option value="">年を選択</option>
             </select>
@@ -594,6 +600,25 @@ let isLoading = false;
 let currentFilter = 'all';
 let currentYear = '';
 let currentSearch = '';
+
+// Likes (localStorage)
+const LIKES_KEY = 'twitter_viewer_likes';
+function getLikes() {
+    try { return JSON.parse(localStorage.getItem(LIKES_KEY) || '{}'); } catch { return {}; }
+}
+function setLikes(likes) {
+    localStorage.setItem(LIKES_KEY, JSON.stringify(likes));
+}
+function getTweetKey(tweet) {
+    if (tweet.original_url) return tweet.original_url;
+    return (tweet.text || '').substring(0, 100) + '|' + (tweet.date || '');
+}
+function toggleLike(key, btn) {
+    const likes = getLikes();
+    if (likes[key]) { delete likes[key]; btn.classList.remove('liked'); }
+    else { likes[key] = true; btn.classList.add('liked'); }
+    setLikes(likes);
+}
 
 // Format date
 function formatDate(dateStr) {
@@ -685,7 +710,7 @@ function createTweetEl(tweet) {
             ${textHtml}
             ${!isNotFound ? `
             <div class="tweet-actions">
-                <div class="tweet-action"><svg viewBox="0 0 24 24"><path d="M1.751 10c0-4.42 3.584-8 8.005-8h4.366c4.49 0 8.129 3.64 8.129 8.13 0 2.25-.893 4.42-2.491 6L12 24l-7.76-7.87C2.644 14.42 1.751 12.25 1.751 10zm8.005-6c-3.317 0-6.005 2.69-6.005 6 0 1.8.717 3.53 1.994 4.8L12 21.17l6.255-6.37C19.533 13.53 20.25 11.8 20.25 10c0-3.39-2.744-6.13-6.129-6.13H9.756z"/></svg></div>
+                <div class="tweet-action like-btn ${getLikes()[getTweetKey(tweet)] ? 'liked' : ''}" onclick="event.stopPropagation(); toggleLike('${getTweetKey(tweet).replace(/'/g, "\\'").replace(/"/g, '&quot;')}', this)"><svg viewBox="0 0 24 24"><path d="M1.751 10c0-4.42 3.584-8 8.005-8h4.366c4.49 0 8.129 3.64 8.129 8.13 0 2.25-.893 4.42-2.491 6L12 24l-7.76-7.87C2.644 14.42 1.751 12.25 1.751 10zm8.005-6c-3.317 0-6.005 2.69-6.005 6 0 1.8.717 3.53 1.994 4.8L12 21.17l6.255-6.37C19.533 13.53 20.25 11.8 20.25 10c0-3.39-2.744-6.13-6.129-6.13H9.756z"/></svg></div>
                 <div class="tweet-action"><svg viewBox="0 0 24 24"><path d="M4.5 3.88l4.432 4.14-1.364 1.46L5.5 7.55V16c0 1.1.896 2 2 2H13v2H7.5c-2.209 0-4-1.79-4-4V7.55L1.432 9.48.068 8.02 4.5 3.88zM16.5 6H11V4h5.5c2.209 0 4 1.79 4 4v8.45l2.068-1.93 1.364 1.46-4.432 4.14-4.432-4.14 1.364-1.46 2.068 1.93V8c0-1.1-.896-2-2-2z"/></svg></div>
                 <div class="tweet-action"><svg viewBox="0 0 24 24"><path d="M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21v-5.5h2V21H4z"/></svg></div>
                 <div class="tweet-action"><svg viewBox="0 0 24 24"><path d="M12 2.59l5.7 5.7-1.41 1.42L13 6.41V16h-2V6.41l-3.3 3.3-1.41-1.42L12 2.59zM21 15l-.02 3.51c0 1.38-1.12 2.49-2.5 2.49H5.5C4.11 21 3 19.88 3 18.5V15h2v3.5c0 .28.22.5.5.5h12.98c.28 0 .5-.22.5-.5L19 15h2z"/></svg></div>
@@ -730,6 +755,7 @@ function applyFilters() {
         if (currentFilter === 'text' && (!t.text || t.status === 'not_found')) return false;
         if (currentFilter === 'media' && (!t.images || t.images.length === 0)) return false;
         if (currentFilter === 'not_found' && t.status !== 'not_found' && t.text) return false;
+        if (currentFilter === 'liked' && !getLikes()[getTweetKey(t)]) return false;
 
         // Year filter
         if (currentYear && t.date) {
