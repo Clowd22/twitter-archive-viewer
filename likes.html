@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>いいね検索 / X Likes Viewer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    background: #000;
+    color: #e7e9ea;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+}
+.container { max-width: 640px; margin: 0 auto; min-height: 100vh; border-left: 1px solid #2f3336; border-right: 1px solid #2f3336; }
+.header { padding: 12px 16px; border-bottom: 1px solid #2f3336; position: sticky; top: 0; background: rgba(0,0,0,0.9); backdrop-filter: blur(8px); z-index: 10; }
+.header h1 { font-size: 20px; font-weight: 700; }
+.header .count { color: #71767b; font-size: 13px; margin-top: 2px; }
+.search-box { display: flex; align-items: center; gap: 10px; background: #202327; border-radius: 9999px; padding: 10px 16px; margin: 12px 16px; }
+.search-box input { background: transparent; border: none; outline: none; color: #e7e9ea; font-size: 15px; width: 100%; }
+.filter-bar { display: flex; gap: 8px; padding: 4px 16px 12px; flex-wrap: wrap; }
+.filter-btn { background: transparent; border: 1px solid #2f3336; color: #e7e9ea; border-radius: 9999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+.filter-btn.active { background: #e7e9ea; color: #0f1419; border-color: #e7e9ea; }
+.tweet { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #2f3336; }
+.tweet-avatar { width: 40px; height: 40px; border-radius: 50%; background: #2f3336; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #e7e9ea; font-size: 18px; }
+.tweet-content { flex: 1; min-width: 0; }
+.tweet-user { font-weight: 700; font-size: 15px; }
+.tweet-handle { color: #71767b; font-size: 14px; }
+.tweet-text { white-space: pre-wrap; word-break: break-word; margin: 4px 0 8px; line-height: 1.5; }
+.tweet-text a { color: #1d9bf0; text-decoration: none; }
+.tweet-images { display: grid; gap: 4px; border-radius: 16px; overflow: hidden; margin-bottom: 8px; }
+.tweet-images.count-1 { grid-template-columns: 1fr; }
+.tweet-images.count-2, .tweet-images.count-3, .tweet-images.count-4 { grid-template-columns: 1fr 1fr; }
+.tweet-images img { width: 100%; height: 180px; object-fit: cover; cursor: pointer; display: block; }
+.video-badge { display: inline-block; background: #1d9bf0; color: white; font-size: 12px; padding: 2px 8px; border-radius: 4px; margin-bottom: 8px; }
+.tweet-link { color: #1d9bf0; font-size: 13px; text-decoration: none; }
+.tweet-link:hover { text-decoration: underline; }
+.loading { text-align: center; padding: 40px; color: #71767b; }
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; cursor: pointer; }
+.modal-overlay.active { display: flex; }
+.modal-overlay img { max-width: 95vw; max-height: 95vh; object-fit: contain; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>いいね検索</h1>
+        <div class="count" id="headerCount">読み込み中...</div>
+    </div>
+    <div class="search-box">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="#71767b"><path d="M10.25 3.75c-3.59 0-6.5 2.91-6.5 6.5s2.91 6.5 6.5 6.5c1.795 0 3.419-.726 4.596-1.904 1.178-1.177 1.904-2.801 1.904-4.596 0-3.59-2.91-6.5-6.5-6.5zm-8.5 6.5c0-4.694 3.806-8.5 8.5-8.5s8.5 3.806 8.5 8.5c0 1.986-.682 3.815-1.824 5.262l4.781 4.781-1.414 1.414-4.781-4.781c-1.447 1.142-3.276 1.824-5.262 1.824-4.694 0-8.5-3.806-8.5-8.5z"/></svg>
+        <input type="text" id="searchInput" placeholder="いいねを検索（ワード）">
+    </div>
+    <div class="filter-bar">
+        <button class="filter-btn active" data-filter="all">すべて</button>
+        <button class="filter-btn" data-filter="image">画像あり</button>
+        <button class="filter-btn" data-filter="video">動画あり</button>
+    </div>
+    <div id="tweetsContainer"></div>
+    <div class="loading" id="loadingIndicator" style="display:none;">
+        読み込み中...
+    </div>
+</div>
+
+<div class="modal-overlay" id="imageModal">
+    <img src="" alt="" id="modalImage">
+</div>
+
+<script>
+let allTweets = [];
+let filteredTweets = [];
+let displayedCount = 0;
+let currentFilter = 'all';
+let currentSearch = '';
+const BATCH = 50;
+
+function extractHandle(url) {
+    if (!url) return '';
+    const m = url.match(/x\.com\/(\w+)\/status\//);
+    return m ? '@' + m[1] : '';
+}
+
+function linkify(text) {
+    if (!text) return '';
+    return text
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+}
+
+function createTweetEl(t) {
+    const div = document.createElement('div');
+    div.className = 'tweet';
+    const handle = extractHandle(t.url);
+    const initial = handle ? handle[1].toUpperCase() : '?';
+
+    let mediaHtml = '';
+    if (t.images && t.images.length > 0) {
+        const count = Math.min(t.images.length, 4);
+        mediaHtml += `<div class="tweet-images count-${count}">`;
+        t.images.slice(0, 4).forEach(src => {
+            mediaHtml += `<img src="${src}" alt="" loading="lazy" onclick="openModal(event, '${src}')">`;
+        });
+        mediaHtml += '</div>';
+    }
+    if (t.has_video) {
+        mediaHtml += `<span class="video-badge">▶ 動画あり（元ツイートで再生）</span>`;
+    }
+
+    div.innerHTML = `
+        <div class="tweet-avatar">${initial}</div>
+        <div class="tweet-content">
+            <div>
+                <span class="tweet-user">${handle}</span>
+            </div>
+            <div class="tweet-text">${linkify(t.text)}</div>
+            ${mediaHtml}
+            ${t.url ? `<a class="tweet-link" href="${t.url}" target="_blank" rel="noopener">元のツイートを表示 ↗</a>` : ''}
+        </div>
+    `;
+    return div;
+}
+
+function renderBatch() {
+    const container = document.getElementById('tweetsContainer');
+    const end = Math.min(displayedCount + BATCH, filteredTweets.length);
+    const fragment = document.createDocumentFragment();
+    for (let i = displayedCount; i < end; i++) {
+        fragment.appendChild(createTweetEl(filteredTweets[i]));
+    }
+    container.appendChild(fragment);
+    displayedCount = end;
+    document.getElementById('headerCount').textContent = `${filteredTweets.length}件 / 全${allTweets.length}件`;
+}
+
+function applyFilters() {
+    filteredTweets = allTweets.filter(t => {
+        if (currentFilter === 'image' && (!t.images || t.images.length === 0)) return false;
+        if (currentFilter === 'video' && !t.has_video) return false;
+        if (currentSearch) {
+            const q = currentSearch.toLowerCase();
+            if (!t.text || !t.text.toLowerCase().includes(q)) return false;
+        }
+        return true;
+    });
+    displayedCount = 0;
+    document.getElementById('tweetsContainer').innerHTML = '';
+    renderBatch();
+}
+
+function openModal(event, src) {
+    event.stopPropagation();
+    document.getElementById('modalImage').src = src;
+    document.getElementById('imageModal').classList.add('active');
+}
+
+document.getElementById('imageModal').addEventListener('click', () => {
+    document.getElementById('imageModal').classList.remove('active');
+});
+
+let searchTimeout;
+document.getElementById('searchInput').addEventListener('input', e => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+        currentSearch = e.target.value.trim();
+        applyFilters();
+    }, 300);
+});
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        applyFilters();
+    });
+});
+
+window.addEventListener('scroll', () => {
+    const { scrollTop, scrollHeight, clientHeight } = document.documentElement;
+    if (scrollTop + clientHeight >= scrollHeight - 600) renderBatch();
+});
+
+fetch('likes_data.json')
+    .then(r => r.json())
+    .then(data => {
+        allTweets = data;
+        document.getElementById('headerCount').textContent = `${data.length}件`;
+        applyFilters();
+    })
+    .catch(() => {
+        document.getElementById('headerCount').textContent = 'データの読み込みに失敗しました';
+    });
+</script>
+</body>
+</html>
