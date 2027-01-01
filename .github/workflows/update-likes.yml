@@ -1,4 +1,4 @@
-name: Update Likes
+name: Update Twitter Data
 
 on:
   schedule:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  update-likes:
+  update:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -35,14 +35,22 @@ jobs:
           TWITTER_USERNAME: Clowds_728
         run: python likes_scraper_ci.py
 
+      - name: Scrape tweets
+        working-directory: grok_scraper
+        env:
+          TWITTER_AUTH_TOKEN: ${{ secrets.TWITTER_AUTH_TOKEN }}
+          TWITTER_CT0: ${{ secrets.TWITTER_CT0 }}
+          TWITTER_TWID: ${{ secrets.TWITTER_TWID }}
+        run: python tweets_scraper_ci.py
+
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add likes_data.json
+          git add likes_data.json viewer_data.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "いいねを自動更新 (GitHub Actions)"
+            git commit -m "Twitterデータを自動更新 (GitHub Actions)"
             git push
           fi
