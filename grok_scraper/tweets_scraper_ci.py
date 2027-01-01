@@ -92,7 +92,14 @@ def main():
         page = context.new_page()
         page.goto(f"https://x.com/{USERNAME}", wait_until="domcontentloaded", timeout=60000)
         page.wait_for_timeout(6000)
+        # ツイート（article）要素の出現を待つ
+        try:
+            page.wait_for_selector('article', timeout=20000)
+            page.wait_for_timeout(3000)
+        except Exception:
+            pass
         print(f"プロフィールを開きました: https://x.com/{USERNAME}", flush=True)
+        print(f"  article数: {page.locator('article').count()}", flush=True)
 
         consecutive_zero = 0
         for i in range(MAX_SCROLL):

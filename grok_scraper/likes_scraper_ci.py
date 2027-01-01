@@ -88,7 +88,14 @@ def main():
         page = context.new_page()
         page.goto(f"https://x.com/{USERNAME}/likes", wait_until="domcontentloaded", timeout=60000)
         page.wait_for_timeout(6000)
+        # ツイート（article）要素の出現を待つ
+        try:
+            page.wait_for_selector('article', timeout=20000)
+            page.wait_for_timeout(3000)
+        except Exception:
+            pass
         print(f"いいね欄を開きました: https://x.com/{USERNAME}/likes", flush=True)
+        print(f"  article数: {page.locator('article').count()}", flush=True)
 
         # ログイン状態を確認
         if "/login" in page.url or "i/flow/login" in page.url:
