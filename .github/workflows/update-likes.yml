@@ -62,3 +62,17 @@ jobs:
             git commit -m "Twitterデータを自動更新 (GitHub Actions)"
             git push
           fi
+
+      - name: Notify success
+        if: success()
+        working-directory: grok_scraper
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python notify.py --success "GitHub Actions での自動更新が完了しました。"
+
+      - name: Notify failure
+        if: failure()
+        working-directory: grok_scraper
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python notify.py --error "GitHub Actions での自動更新が失敗しました。ログを確認してください。"

@@ -1,18 +1,35 @@
 #!/bin/bash
 # いいね・ツイートのローカル自動更新スクリプト（launchd から呼ばれる）
+# エラー発生時は Discord Webhook に通知する
 
 REPO="/Users/apple/python_lesson/twitter-archive-viewer"
 LOG="/tmp/twitter-update-$(date +%Y%m%d-%H%M%S).log"
 
+# 環境変数を読み込み（DISCORD_WEBHOOK_URL など）
+set -a
+source "$REPO/grok_scraper/.env" 2>/dev/null
+set +a
+
 cd "$REPO/grok_scraper" || exit 1
 
-{
-  echo "=== likes スクレイピング ==="
-  python3 likes_scraper.py --max-scroll 150
-  echo ""
-  echo "=== tweets スクレイピング ==="
-  python3 tweets_scraper.py
-} >> "$LOG" 2>&1
+FAILED=0
+FAILED_MSG=""
+
+run_task() {
+  local label="$1"
+  local cmd="$2"
+  echo "=== $label ===" >> "$LOG"
+  $cmd >> "$LOG" 2>&1
+  local code=$?
+  echo "（終了コード: $code）" >> "$LOG"
+  if [ $code -ne 0 ]; then
+    FAILED=1
+    FAILED_MSG="$FAILED_MSG\n- $label（終了コード $code）"
+  fi
+}
+
+run_task "いいねスクレイピング" "python3 likes_scraper.py --max-scroll 150"
+run_task "ツイートスクレイピング" "python3 tweets_scraper.py"
 
 cd "$REPO" || exit 1
 
@@ -23,4 +40,22 @@ if git diff --cached --quiet; then
 else
   git commit -m "ローカルで自動更新 (launchd)" >> "$LOG" 2>&1
   git push >> "$LOG" 2>&1
+  if [ $? -ne 0 ]; then
+    FAILED=1
+    FAILED_MSG="$FAILED_MSG\n- git push（失敗）"
+  fi
 fi
+
+# Discord に通知
+if [ "$FAILED" = "1" ]; then
+  python3 "$REPO/grok_scraper/notify.py" --error "ローカル定期実行でエラーが発生しました。$FAILED_MSG" "タスク実行エラー" >> "$LOG" 2>&1
+  echo "エラー通知を送信しました" >> "$LOG"
+else
+  # 成功時は（オプション）簡易通知
+  python3 "$REPO/grok_scraper/notify.py" --success "ローカル定期実行が正常に完了しました。" "タスク実行完了" >> "$LOG" 2>&1
+  echo "完了通知を送信しました" >> "$LOG"
+fi
+
+# 実行完了後、スリープに戻す
+sleep 5
+pmset sleepnow >> "$LOG" 2>&1
