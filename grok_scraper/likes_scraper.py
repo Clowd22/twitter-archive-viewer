@@ -93,31 +93,48 @@ def main():
 
         print(f"いいね欄を開きました: https://x.com/{username}/likes", flush=True)
 
+        consecutive_zero = 0
         for i in range(max_scroll):
             # 現在のDOMから抽出
             tweets = extract_tweets(page)
             new = 0
             for t in tweets:
-                key = t["url"] or t["text"][:60]
                 if t["url"] and t["url"] not in seen_urls:
                     seen_urls.add(t["url"])
                     all_tweets.append(t)
                     new += 1
             print(f"  スクロール{i+1}: 取得{len(all_tweets)}件 (+{new}件)", flush=True)
 
+            # スクロール限界（新規0件が10回続いたら停止）
+            if new == 0:
+                consecutive_zero += 1
+            else:
+                consecutive_zero = 0
+            if consecutive_zero >= 10:
+                print("スクロール限界に到達しました", flush=True)
+                break
+
             # スクロールダウン
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             page.wait_for_timeout(SCROLL_WAIT_MS)
 
-            # 進捗保存（50スクロールごと）
-            if (i + 1) % 50 == 0:
-                json.dump(all_tweets, open(OUTPUT_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-
-        # 最終保存
-        json.dump(all_tweets, open(OUTPUT_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         browser.close()
 
-    print(f"\n完了: 合計 {len(all_tweets)}件 を {OUTPUT_FILE} に保存")
+    # 既存データとマージ（新規を先頭に追加、古いデータを保持）
+    merged = all_tweets
+    try:
+        with open(OUTPUT_FILE, encoding="utf-8") as f:
+            existing = json.load(f)
+        existing_urls = {t.get("url") for t in existing}
+        for t in all_tweets:
+            if t["url"] not in existing_urls:
+                existing.insert(0, t)
+        merged = existing
+    except Exception:
+        pass
+
+    json.dump(merged, open(OUTPUT_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print(f"\n完了: 合計 {len(merged)}件 を {OUTPUT_FILE} に保存")
 
 
 if __name__ == "__main__":
