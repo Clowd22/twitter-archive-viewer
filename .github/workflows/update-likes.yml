@@ -1,0 +1,48 @@
+name: Update Likes
+
+on:
+  schedule:
+    # 週2回（月曜・木曜）UTC 0:00 = 日本時間 9:00
+    - cron: '0 0 * * 1,4'
+  workflow_dispatch: {}  # 手動実行も可能
+
+permissions:
+  contents: write
+
+jobs:
+  update-likes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          pip install playwright requests
+          python -m playwright install chromium --with-deps
+
+      - name: Scrape likes
+        working-directory: grok_scraper
+        env:
+          TWITTER_AUTH_TOKEN: ${{ secrets.TWITTER_AUTH_TOKEN }}
+          TWITTER_CT0: ${{ secrets.TWITTER_CT0 }}
+          TWITTER_TWID: ${{ secrets.TWITTER_TWID }}
+          TWITTER_USERNAME: Clowds_728
+        run: python likes_scraper_ci.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add likes_data.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "いいねを自動更新 (GitHub Actions)"
+            git push
+          fi
