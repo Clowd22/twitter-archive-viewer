@@ -23,8 +23,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install playwright requests
-          python -m playwright install chromium --with-deps
+          pip install patchright requests
+          python -m patchright install chromium --with-deps
 
       - name: Scrape likes
         working-directory: grok_scraper

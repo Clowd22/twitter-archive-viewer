@@ -15,7 +15,10 @@ import re
 import json
 import sys
 import time
-from playwright.sync_api import sync_playwright
+try:
+    from patchright.sync_api import sync_playwright
+except ImportError:
+    from playwright.sync_api import sync_playwright
 
 USERNAME = "Clowds_728"
 OUTPUT_FILE = "../likes_data.json"

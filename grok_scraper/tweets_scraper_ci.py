@@ -15,7 +15,10 @@ import sys
 import json
 import time
 import datetime
-from playwright.sync_api import sync_playwright
+try:
+    from patchright.sync_api import sync_playwright
+except ImportError:
+    from playwright.sync_api import sync_playwright
 
 USERNAME = "e_s_d_f"
 OUTPUT_FILE = "../viewer_data.json"
