@@ -85,13 +85,17 @@ def main():
         browser = pw.chromium.launch(headless=True)
         context = browser.new_context(
             viewport={"width": 1280, "height": 900},
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            locale="ja-JP",
+            timezone_id="Asia/Tokyo",
         )
         if cookies:
             context.add_cookies(cookies)
         page = context.new_page()
+        # stealth: navigator.webdriver を隠す
+        page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
         page.goto(f"https://x.com/{USERNAME}", wait_until="domcontentloaded", timeout=60000)
-        page.wait_for_timeout(6000)
+        page.wait_for_timeout(8000)
         # ツイート（article）要素の出現を待つ
         try:
             page.wait_for_selector('article', timeout=20000)
