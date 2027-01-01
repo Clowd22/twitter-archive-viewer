@@ -5,6 +5,9 @@
 REPO="/Users/apple/python_lesson/twitter-archive-viewer"
 LOG="/tmp/twitter-update-$(date +%Y%m%d-%H%M%S).log"
 
+# パッケージが入っている venv の Python を明示指定
+PYTHON="/Users/apple/python_lesson/AndControl/.venv/bin/python"
+
 # 環境変数を読み込み（DISCORD_WEBHOOK_URL など）
 set -a
 source "$REPO/grok_scraper/.env" 2>/dev/null
@@ -28,8 +31,8 @@ run_task() {
   fi
 }
 
-run_task "いいねスクレイピング" "python3 likes_scraper.py --max-scroll 150"
-run_task "ツイートスクレイピング" "python3 tweets_scraper.py"
+run_task "いいねスクレイピング" "$PYTHON likes_scraper.py --max-scroll 150"
+run_task "ツイートスクレイピング" "$PYTHON tweets_scraper.py"
 
 cd "$REPO" || exit 1
 
@@ -48,11 +51,11 @@ fi
 
 # Discord に通知
 if [ "$FAILED" = "1" ]; then
-  python3 "$REPO/grok_scraper/notify.py" --error "ローカル定期実行でエラーが発生しました。$FAILED_MSG" "タスク実行エラー" >> "$LOG" 2>&1
+  "$PYTHON" "$REPO/grok_scraper/notify.py" --error "ローカル定期実行でエラーが発生しました。$FAILED_MSG" "タスク実行エラー" >> "$LOG" 2>&1
   echo "エラー通知を送信しました" >> "$LOG"
 else
   # 成功時は（オプション）簡易通知
-  python3 "$REPO/grok_scraper/notify.py" --success "ローカル定期実行が正常に完了しました。" "タスク実行完了" >> "$LOG" 2>&1
+  "$PYTHON" "$REPO/grok_scraper/notify.py" --success "ローカル定期実行が正常に完了しました。" "タスク実行完了" >> "$LOG" 2>&1
   echo "完了通知を送信しました" >> "$LOG"
 fi
 
