@@ -33,6 +33,10 @@ jobs:
           TWITTER_CT0: ${{ secrets.TWITTER_CT0 }}
           TWITTER_TWID: ${{ secrets.TWITTER_TWID }}
           TWITTER_USERNAME: Clowds_728
+          WEBSHARE_PROXY_HOST: ${{ secrets.WEBSHARE_PROXY_HOST }}
+          WEBSHARE_PROXY_PORT: ${{ secrets.WEBSHARE_PROXY_PORT }}
+          WEBSHARE_PROXY_USER: ${{ secrets.WEBSHARE_PROXY_USER }}
+          WEBSHARE_PROXY_PASS: ${{ secrets.WEBSHARE_PROXY_PASS }}
         run: python likes_scraper_ci.py
 
       - name: Scrape tweets
@@ -41,6 +45,10 @@ jobs:
           TWITTER_AUTH_TOKEN: ${{ secrets.TWITTER_AUTH_TOKEN }}
           TWITTER_CT0: ${{ secrets.TWITTER_CT0 }}
           TWITTER_TWID: ${{ secrets.TWITTER_TWID }}
+          WEBSHARE_PROXY_HOST: ${{ secrets.WEBSHARE_PROXY_HOST }}
+          WEBSHARE_PROXY_PORT: ${{ secrets.WEBSHARE_PROXY_PORT }}
+          WEBSHARE_PROXY_USER: ${{ secrets.WEBSHARE_PROXY_USER }}
+          WEBSHARE_PROXY_PASS: ${{ secrets.WEBSHARE_PROXY_PASS }}
         run: python tweets_scraper_ci.py
 
       - name: Commit and push

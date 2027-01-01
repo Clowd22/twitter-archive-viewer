@@ -32,6 +32,21 @@ def id_to_date(tid):
     return dt.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
+def get_proxy():
+    """WebShare 住宅プロキシ設定（環境変数から）"""
+    host = os.environ.get("WEBSHARE_PROXY_HOST", "")
+    port = os.environ.get("WEBSHARE_PROXY_PORT", "80")
+    user = os.environ.get("WEBSHARE_PROXY_USER", "")
+    pwd = os.environ.get("WEBSHARE_PROXY_PASS", "")
+    if host and user:
+        return {
+            "server": f"http://{host}:{port}",
+            "username": user,
+            "password": pwd,
+        }
+    return None
+
+
 def get_cookies():
     cookies = []
     auth = os.environ.get("TWITTER_AUTH_TOKEN", "")
@@ -86,11 +101,13 @@ def main():
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
+        proxy = get_proxy()
         context = browser.new_context(
             viewport={"width": 1280, "height": 900},
             user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             locale="ja-JP",
             timezone_id="Asia/Tokyo",
+            proxy=proxy,
         )
         if cookies:
             context.add_cookies(cookies)
