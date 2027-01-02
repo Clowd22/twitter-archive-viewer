@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Portal</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+    min-height: 100vh;
+    padding: 32px 16px;
+}
+.container { max-width: 720px; margin: 0 auto; }
+h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+.subtitle { color: #8b949e; font-size: 14px; margin-bottom: 32px; }
+.section { margin-bottom: 32px; }
+.section h2 { font-size: 16px; color: #8b949e; font-weight: 600; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 1px solid #21262d; }
+.card { display: flex; align-items: center; gap: 16px; background: #161b22; border: 1px solid #21262d; border-radius: 12px; padding: 16px; margin-bottom: 10px; text-decoration: none; color: #e6edf3; transition: border-color 0.2s, background 0.2s; }
+.card:hover { border-color: #30363d; background: #1c2129; }
+.card-icon { width: 44px; height: 44px; border-radius: 10px; background: #21262d; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.card-info { flex: 1; min-width: 0; }
+.card-title { font-weight: 600; font-size: 16px; }
+.card-desc { color: #8b949e; font-size: 13px; margin-top: 2px; }
+.card-url { color: #8b949e; font-size: 12px; margin-top: 4px; word-break: break-all; }
+.card-arrow { color: #8b949e; font-size: 20px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>My Portal</h1>
+    <div class="subtitle">個人用ツール・アーカイブへの入り口</div>
+
+    <div class="section">
+        <h2>Twitter / X アーカイブ</h2>
+        <a class="card" href="https://twitter-archive-viewer.syu6790.workers.dev/" target="_blank" rel="noopener">
+            <div class="card-icon">🐦</div>
+            <div class="card-info">
+                <div class="card-title">ツイートアーカイブ（@e_s_d_f）</div>
+                <div class="card-desc">X風ビューアでツイートを閲覧・検索</div>
+                <div class="card-url">twitter-archive-viewer.syu6790.workers.dev</div>
+            </div>
+            <div class="card-arrow">›</div>
+        </a>
+        <a class="card" href="https://twitter-archive-viewer.syu6790.workers.dev/likes" target="_blank" rel="noopener">
+            <div class="card-icon">❤️</div>
+            <div class="card-info">
+                <div class="card-title">いいね検索</div>
+                <div class="card-desc">自分のいいねをワード検索・メディア表示（週2回自動更新）</div>
+                <div class="card-url">twitter-archive-viewer.syu6790.workers.dev/likes</div>
+            </div>
+            <div class="card-arrow">›</div>
+        </a>
+        <a class="card" href="https://customtwitterarcaive.syu6790.workers.dev/" target="_blank" rel="noopener">
+            <div class="card-icon">🗂️</div>
+            <div class="card-info">
+                <div class="card-title">Custom Twitter Archive</div>
+                <div class="card-desc">X公式アーカイブ形式のビューア</div>
+                <div class="card-url">customtwitterarcaive.syu6790.workers.dev</div>
+            </div>
+            <div class="card-arrow">›</div>
+        </a>
+    </div>
+
+    <div class="section">
+        <h2>その他のサイト（GitHub Pages）</h2>
+        <a class="card" href="https://clowd22.github.io/CramShift/" target="_blank" rel="noopener">
+            <div class="card-icon">📅</div>
+            <div class="card-info">
+                <div class="card-title">CramShift</div>
+                <div class="card-desc">塾シフト管理</div>
+                <div class="card-url">clowd22.github.io/CramShift</div>
+            </div>
+            <div class="card-arrow">›</div>
+        </a>
+        <a class="card" href="https://clowd22.github.io/FEwordLearning_202607/" target="_blank" rel="noopener">
+            <div class="card-icon">📚</div>
+            <div class="card-info">
+                <div class="card-title">FEwordLearning</div>
+                <div class="card-desc">英単語学習</div>
+                <div class="card-url">clowd22.github.io/FEwordLearning_202607</div>
+            </div>
+            <div class="card-arrow">›</div>
+        </a>
+        <a class="card" href="https://clowd22.github.io/additive-synthesis/" target="_blank" rel="noopener">
+            <div class="card-icon">🎵</div>
+            <div class="card-info">
+                <div class="card-title">additive-synthesis</div>
+                <div class="card-desc">音響波形の加算合成実験</div>
+                <div class="card-url">clowd22.github.io/additive-synthesis</div>
+            </div>
+            <div class="card-arrow">›</div>
+        </a>
+        <a class="card" href="https://clowd22.github.io/to-do-list-practice/" target="_blank" rel="noopener">
+            <div class="card-icon">✅</div>
+            <div class="card-info">
+                <div class="card-title">ToDo List</div>
+                <div class="card-desc">TODOリスト練習</div>
+                <div class="card-url">clowd22.github.io/to-do-list-practice</div>
+            </div>
+            <div class="card-arrow">›</div>
+        </a>
+    </div>
+</div>
+</body>
+</html>
