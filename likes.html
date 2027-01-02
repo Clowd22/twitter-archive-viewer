@@ -57,10 +57,12 @@ body {
 .quote-images.count-1 { grid-template-columns: 1fr; }
 .quote-images.count-2, .quote-images.count-3, .quote-images.count-4 { grid-template-columns: 1fr 1fr; }
 .quote-images img { width: 100%; height: 100px; object-fit: cover; cursor: pointer; display: block; }
+.quote-images.count-1 img { height: auto; max-height: 360px; object-fit: contain; background: #0a0a0a; }
 .tweet-images { display: grid; gap: 4px; border-radius: 16px; overflow: hidden; margin-bottom: 8px; }
 .tweet-images.count-1 { grid-template-columns: 1fr; }
 .tweet-images.count-2, .tweet-images.count-3, .tweet-images.count-4 { grid-template-columns: 1fr 1fr; }
 .tweet-images img { width: 100%; height: 180px; object-fit: cover; cursor: pointer; display: block; }
+.tweet-images.count-1 img { height: auto; max-height: 600px; object-fit: contain; background: #0a0a0a; }
 .video-badge { display: inline-block; background: #1d9bf0; color: white; font-size: 12px; padding: 2px 8px; border-radius: 4px; margin-bottom: 8px; }
 .tweet-link { color: #1d9bf0; font-size: 13px; text-decoration: none; }
 .tweet-link:hover { text-decoration: underline; }
