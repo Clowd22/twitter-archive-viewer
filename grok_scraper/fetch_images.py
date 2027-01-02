@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""
+いいねしたツイートの画像URLを fxtwitter API で取得し、likes_data.json の images に埋め込む。
+
+- fxtwitter API（無料・認証なし）で、ツイートIDから画像URLを取得
+- pbs.twimg.com の直リンク（ホットリンク可能）を images に保存
+- 進捗を定期的に保存（中断しても途中から再開可能）
+
+使い方:
+  python fetch_images.py --limit 100   # 最大100件だけ
+  python fetch_images.py               # 全件
+"""
+
+import os
+import re
+import sys
+import json
+import time
+import urllib.request
+
+LIKES_FILE = "../likes_data.json"
+USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+
+
+def fetch_tweet_data(tweet_id):
+    """ツイートIDから、画像URL・投稿者情報を取得"""
+    url = f"https://api.fxtwitter.com/status/{tweet_id}"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            d = json.loads(resp.read())
+        tweet = d.get("tweet", {})
+        media = tweet.get("media", {})
+        photos = media.get("photos", [])
+        author = tweet.get("author", {})
+        return {
+            "images": [p.get("url", "") for p in photos if p.get("url")],
+            "author_name": author.get("name", ""),
+            "author_screen_name": author.get("screen_name", ""),
+            "author_avatar": author.get("avatar_url", ""),
+        }
+    except Exception:
+        return None  # 取得失敗（削除済み等）
+
+
+def main():
+    limit = None
+    if "--limit" in sys.argv:
+        limit = int(sys.argv[sys.argv.index("--limit") + 1])
+
+    data = json.load(open(LIKES_FILE, encoding="utf-8"))
+
+    # 投稿者情報が未取得のツイートを抽出（画像の有無に関わらず、author情報も取る）
+    targets = []
+    for t in data:
+        m = re.search(r"/status/(\d+)", t.get("url", ""))
+        if m and not t.get("author_screen_name"):
+            targets.append((t, m.group(1)))
+    if limit:
+        targets = targets[:limit]
+
+    print(f"対象: {len(targets)}件（投稿者情報未取得のもの）", flush=True)
+
+    done = 0
+    has_image = 0
+    for t, tid in targets:
+        result = fetch_tweet_data(tid)
+        if result:
+            t["images"] = result["images"]
+            t["author_name"] = result["author_name"]
+            t["author_screen_name"] = result["author_screen_name"]
+            t["author_avatar"] = result["author_avatar"]
+            if result["images"]:
+                has_image += 1
+        done += 1
+        if done % 50 == 0:
+            print(f"  進捗: {done}/{len(targets)}（画像あり: {has_image}件）", flush=True)
+            # 進捗保存
+            json.dump(data, open(LIKES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        time.sleep(0.3)  # レート制限回避
+
+    json.dump(data, open(LIKES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print(f"\n完了: {done}件処理 / 画像あり {has_image}件", flush=True)
+
+
+if __name__ == "__main__":
+    main()
