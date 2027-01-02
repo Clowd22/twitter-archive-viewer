@@ -77,8 +77,11 @@ const BATCH = 50;
 
 function extractHandle(url) {
     if (!url) return '';
+    // 通常形式: x.com/username/status/123
     const m = url.match(/x\.com\/(\w+)\/status\//);
-    return m ? '@' + m[1] : '';
+    if (m && m[1] !== 'i') return '@' + m[1];
+    // アーカイブ形式: x.com/i/web/status/123（投稿者名なし）
+    return '';
 }
 
 function linkify(text) {
