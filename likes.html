@@ -102,8 +102,7 @@ body {
 .saved-filter-chip .remove { color: #71767b; padding: 0 2px; cursor: pointer; }
 .saved-filter-chip:hover .remove { color: rgba(255,255,255,0.8); }
 .saved-filter-chip .remove:hover { color: #ff6b6b; }
-.save-filter-btn { background: transparent; border: 1px dashed #2f3336; color: #71767b; border-radius: 9999px; padding: 5px 12px; font-size: 12px; cursor: pointer; }
-.save-filter-btn:hover { color: #1d9bf0; border-color: #1d9bf0; }
+
 </style>
 </head>
 <body>
@@ -115,7 +114,7 @@ body {
     </div>
     <div class="search-box">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="#71767b"><path d="M10.25 3.75c-3.59 0-6.5 2.91-6.5 6.5s2.91 6.5 6.5 6.5c1.795 0 3.419-.726 4.596-1.904 1.178-1.177 1.904-2.801 1.904-4.596 0-3.59-2.91-6.5-6.5-6.5zm-8.5 6.5c0-4.694 3.806-8.5 8.5-8.5s8.5 3.806 8.5 8.5c0 1.986-.682 3.815-1.824 5.262l4.781 4.781-1.414 1.414-4.781-4.781c-1.447 1.142-3.276 1.824-5.262 1.824-4.694 0-8.5-3.806-8.5-8.5z"/></svg>
-        <input type="text" id="searchInput" placeholder="いいねを検索（ワード）">
+        <input type="text" id="searchInput" placeholder="いいねを検索（ワード・ユーザー名）">
     </div>
 </div>
     <div class="filter-bar">
@@ -137,7 +136,6 @@ body {
             <option value="desc">新しい順（降順）</option>
             <option value="asc">古い順（昇順）</option>
         </select>
-        <button class="save-filter-btn" onclick="saveCurrentFilter()" title="現在の絞り込み条件を保存して後で使えるようにする">★ 条件を保存</button>
     </div>
     <div class="saved-filters-bar" id="savedFiltersBar" style="display:none;"></div>
     <div id="tweetsContainer"></div>
@@ -219,23 +217,20 @@ function describeFilterState(s) {
     if (s.sort === 'asc') parts.push('古い順');
     return parts.join(' / ') || 'すべて';
 }
-function saveCurrentFilter() {
+function hasActiveFilter(s) {
+    return !!(s.author || s.search || (s.filter && s.filter !== 'all') || s.dateFrom || s.dateTo);
+}
+function autoSaveCurrentFilter() {
     const state = currentFilterState();
+    if (!hasActiveFilter(state)) return;
     const saved = getSavedFilters();
     const key = JSON.stringify(state);
-    const exists = saved.some(s => JSON.stringify(s) === key);
-    if (!exists) {
-        if (saved.length >= 30) saved.pop();
-        saved.unshift(state);
-        setSavedFilters(saved);
-    }
+    const idx = saved.findIndex(s => JSON.stringify(s) === key);
+    if (idx >= 0) saved.splice(idx, 1);
+    saved.unshift(state);
+    if (saved.length > 30) saved.length = 30;
+    setSavedFilters(saved);
     renderSavedFilters();
-    const btn = document.querySelector('.save-filter-btn');
-    if (btn) {
-        const orig = btn.textContent;
-        btn.textContent = exists ? '✓ 保存済み' : '✓ 保存しました';
-        setTimeout(() => { btn.textContent = orig; }, 1200);
-    }
 }
 function applySavedFilter(idx) {
     const saved = getSavedFilters();
@@ -255,6 +250,7 @@ function applySavedFilter(idx) {
     document.getElementById('dateTo').value = currentDateTo;
     document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === currentFilter));
     updateAuthorFilterBar();
+    autoSaveCurrentFilter();  // 使ったフィルターを先頭へ
     applyFiltersFull();
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -274,7 +270,7 @@ function renderSavedFilters() {
         return;
     }
     bar.style.display = 'flex';
-    bar.innerHTML = '<span class="label">保存済み:</span>' + saved.map((s, i) =>
+    bar.innerHTML = '<span class="label">最近のフィルター:</span>' + saved.map((s, i) =>
         `<span class="saved-filter-chip" onclick="applySavedFilter(${i})" title="クリックでこの条件を適用">
             ${escapeHtml(describeFilterState(s))}
             <span class="remove" onclick="event.stopPropagation(); deleteSavedFilter(${i})" title="削除">✕</span>
@@ -495,7 +491,11 @@ function applyFilters(keepDisplay = false) {
         if (currentAuthor && (t.author_screen_name || '') !== currentAuthor) return false;
         if (currentSearch) {
             const q = currentSearch.toLowerCase();
-            if (!t.text || !t.text.toLowerCase().includes(q)) return false;
+            const qAuthor = q.replace(/^@+/, '');
+            const textMatch = (t.text || '').toLowerCase().includes(q);
+            const nameMatch = (t.author_name || '').toLowerCase().includes(q) ||
+                (qAuthor.length > 0 && (t.author_screen_name || '').toLowerCase().includes(qAuthor));
+            if (!textMatch && !nameMatch) return false;
         }
         if (currentDateFrom || currentDateTo) {
             if (!t.date) return false;
@@ -523,6 +523,7 @@ function applyFilters(keepDisplay = false) {
 function filterByAuthor(screenName) {
     currentAuthor = screenName;
     updateAuthorFilterBar();
+    autoSaveCurrentFilter();
     applyFiltersFull();
 }
 
@@ -536,7 +537,7 @@ function updateAuthorFilterBar() {
     const bar = document.getElementById('authorFilterBar');
     if (currentAuthor) {
         bar.style.display = 'flex';
-        bar.innerHTML = `<span class="author-filter-tag">@${currentAuthor} のいいね <button onclick="saveCurrentFilter()" title="このフィルターを保存して後で使う" style="font-size:12px;">★保存</button> <button onclick="clearAuthorFilter()" title="解除">✕</button></span>`;
+        bar.innerHTML = `<span class="author-filter-tag">@${currentAuthor} のいいね <button onclick="clearAuthorFilter()" title="解除">✕</button></span>`;
     } else {
         bar.style.display = 'none';
         bar.innerHTML = '';
@@ -607,6 +608,7 @@ document.getElementById('searchInput').addEventListener('input', e => {
     clearTimeout(searchTimeout);
     searchTimeout = setTimeout(() => {
         currentSearch = e.target.value.trim();
+        autoSaveCurrentFilter();
         if (currentSearch) { applyFiltersFull(); }
         else { applyFilters(); }
     }, 300);
@@ -617,6 +619,7 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
         document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentFilter = btn.dataset.filter;
+        autoSaveCurrentFilter();
         applyFiltersFull();
     });
 });
@@ -628,10 +631,12 @@ document.getElementById('sortSelect').addEventListener('change', e => {
 
 document.getElementById('dateFrom').addEventListener('change', e => {
     currentDateFrom = e.target.value;
+    autoSaveCurrentFilter();
     applyFiltersFull();
 });
 document.getElementById('dateTo').addEventListener('change', e => {
     currentDateTo = e.target.value;
+    autoSaveCurrentFilter();
     applyFiltersFull();
 });
 
