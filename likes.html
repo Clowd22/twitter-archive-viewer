@@ -20,6 +20,11 @@ body {
 .header .count { color: #71767b; font-size: 13px; margin-top: 2px; }
 .search-box { display: flex; align-items: center; gap: 10px; background: #202327; border-radius: 9999px; padding: 10px 16px; margin: 12px 16px 8px; }
 .search-box input { background: transparent; border: none; outline: none; color: #e7e9ea; font-size: 15px; width: 100%; }
+.search-mode-bar { display: flex; gap: 6px; padding: 0 16px 8px; align-items: center; }
+.search-mode-bar::before { content: "検索対象:"; color: #71767b; font-size: 12px; margin-right: 2px; }
+.search-mode-btn { background: transparent; border: 1px solid #2f3336; color: #71767b; border-radius: 9999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.search-mode-btn:hover:not(.active) { color: #e7e9ea; border-color: #71767b; }
+.search-mode-btn.active { background: #1d9bf0; border-color: #1d9bf0; color: #fff; }
 .filter-bar { display: flex; gap: 8px; padding: 4px 16px 8px; flex-wrap: wrap; }
 .filter-btn { background: transparent; border: 1px solid #2f3336; color: #e7e9ea; border-radius: 9999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
 .filter-btn.active { background: #e7e9ea; color: #0f1419; border-color: #e7e9ea; }
@@ -115,7 +120,12 @@ body {
     </div>
     <div class="search-box">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="#71767b"><path d="M10.25 3.75c-3.59 0-6.5 2.91-6.5 6.5s2.91 6.5 6.5 6.5c1.795 0 3.419-.726 4.596-1.904 1.178-1.177 1.904-2.801 1.904-4.596 0-3.59-2.91-6.5-6.5-6.5zm-8.5 6.5c0-4.694 3.806-8.5 8.5-8.5s8.5 3.806 8.5 8.5c0 1.986-.682 3.815-1.824 5.262l4.781 4.781-1.414 1.414-4.781-4.781c-1.447 1.142-3.276 1.824-5.262 1.824-4.694 0-8.5-3.806-8.5-8.5z"/></svg>
-        <input type="text" id="searchInput" placeholder="いいねを検索（ワード・ユーザー名）">
+        <input type="text" id="searchInput" placeholder="いいねを検索（ワード・ユーザー名・@ID）">
+    </div>
+    <div class="search-mode-bar">
+        <button class="search-mode-btn active" data-mode="both">両方</button>
+        <button class="search-mode-btn" data-mode="text">本文</button>
+        <button class="search-mode-btn" data-mode="author">ユーザー名</button>
     </div>
 </div>
     <div class="filter-bar">
@@ -155,6 +165,7 @@ let filteredTweets = [];
 let displayedCount = 0;
 let currentFilter = 'all';
 let currentSearch = '';
+let currentSearchMode = 'both'; // 'both' | 'text' | 'author'
 let currentSort = 'desc';
 let currentDateFrom = '';
 let currentDateTo = '';
@@ -214,6 +225,7 @@ function currentFilterState() {
     return {
         filter: currentFilter,
         search: currentSearch,
+        searchMode: currentSearchMode,
         author: currentAuthor,
         dateFrom: currentDateFrom,
         dateTo: currentDateTo,
@@ -223,7 +235,13 @@ function currentFilterState() {
 function describeFilterState(s) {
     const parts = [];
     if (s.author) parts.push('@' + s.author);
-    if (s.search) parts.push('検索:' + s.search);
+    if (s.search) {
+        let label = '検索:' + s.search;
+        if (s.search.startsWith('@')) label += '(@ID)';
+        else if (s.searchMode === 'author') label += '(ユーザー名)';
+        else if (s.searchMode === 'text') label += '(本文)';
+        parts.push(label);
+    }
     const filterLabels = { image: '画像あり', video: '動画あり', fav: '❤ お気に入り' };
     if (s.filter && s.filter !== 'all') parts.push(filterLabels[s.filter] || s.filter);
     if (s.dateFrom || s.dateTo) parts.push(`${s.dateFrom || ''}〜${s.dateTo || ''}`);
@@ -252,12 +270,14 @@ function applySavedFilter(idx) {
     if (!s) return;
     currentFilter = s.filter || 'all';
     currentSearch = s.search || '';
+    currentSearchMode = s.searchMode || 'both';
     currentAuthor = s.author || '';
     currentDateFrom = s.dateFrom || '';
     currentDateTo = s.dateTo || '';
     currentSort = s.sort || 'desc';
     const searchInput = document.getElementById('searchInput');
     if (searchInput) searchInput.value = currentSearch;
+    document.querySelectorAll('.search-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === currentSearchMode));
     document.querySelectorAll('.sort-btn').forEach(b => b.classList.toggle('active', b.dataset.sort === currentSort));
     document.getElementById('dateFrom').value = currentDateFrom;
     document.getElementById('dateTo').value = currentDateTo;
@@ -494,7 +514,10 @@ function prepareTweets(arr) {
     // 検索・絞り込み用の前処理（小文字化を事前計算して高速化）
     for (const t of arr) {
         if (t._search === undefined) {
-            t._search = ((t.text || '') + '\n' + (t.author_name || '') + '\n' + (t.author_screen_name || '')).toLowerCase();
+            t._textLower = (t.text || '').toLowerCase();
+            t._screenLower = (t.author_screen_name || '').toLowerCase();
+            t._authorSearch = (t.author_name || '').toLowerCase() + '\n' + t._screenLower;
+            t._search = t._textLower + '\n' + t._authorSearch;
         }
         if (t._authorLower === undefined) {
             t._authorLower = (t.author_screen_name || '').toLowerCase();
@@ -587,6 +610,10 @@ function computeFiltered() {
     const favs = currentFilter === 'fav' ? getFavs() : null;
     const q = currentSearch ? currentSearch.toLowerCase() : '';
     const qAuthor = q ? q.replace(/^@+/, '') : '';
+    // @ 始まりは @ID（screen_name）検索に固定（本文モードを明示選択した時は除く）
+    let searchMode = currentSearchMode;
+    if (q.startsWith('@') && currentSearchMode !== 'text') searchMode = 'author';
+    const atIdSearch = q.startsWith('@') && searchMode === 'author';
     const asc = currentSort === 'asc';
     filteredTweets = allTweets.filter(t => {
         if (currentFilter === 'image' && (!t.images || t.images.length === 0)) return false;
@@ -594,8 +621,21 @@ function computeFiltered() {
         if (currentFilter === 'fav' && !favs[getTweetKey(t)]) return false;
         if (currentAuthor && (t.author_screen_name || '') !== currentAuthor) return false;
         if (q) {
-            const hay = t._search || '';
-            const ok = hay.includes(q) || (qAuthor.length > 0 && hay.includes(qAuthor));
+            let ok = false;
+            if (searchMode === 'text') {
+                ok = (t._textLower || '').includes(q);
+            } else if (searchMode === 'author') {
+                if (atIdSearch) {
+                    // @ユーザーID（screen_name）の部分一致
+                    ok = qAuthor.length > 0 && (t._screenLower || '').includes(qAuthor);
+                } else {
+                    // 表示名・@ID の部分一致
+                    ok = qAuthor.length > 0 && (t._authorSearch || '').includes(qAuthor);
+                }
+            } else {
+                // 両方: 本文・表示名・@ID のいずれかに一致
+                ok = (t._textLower || '').includes(q) || (t._search || '').includes(q);
+            }
             if (!ok) return false;
         }
         if (currentDateFrom || currentDateTo) {
@@ -701,6 +741,16 @@ document.getElementById('searchInput').addEventListener('input', e => {
         if (currentSearch) { applyFiltersFull(); }
         else { applyFilters(); }
     }, 300);
+});
+
+document.querySelectorAll('.search-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        currentSearchMode = btn.dataset.mode;
+        document.querySelectorAll('.search-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === currentSearchMode));
+        autoSaveCurrentFilter();
+        if (currentSearch) { applyFiltersFull(); }
+        else { applyFilters(); }
+    });
 });
 
 document.querySelectorAll('.filter-btn').forEach(btn => {
