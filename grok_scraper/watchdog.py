@@ -83,10 +83,14 @@ def main():
             else:
                 stall_warned = False
 
-        # 進捗・成功数のチェック（「進捗: X/Y（... 成功: Z件）」形式）
-        matches = re.findall(r"進捗: (\d+)/(\d+)（[^）]*?成功: (\d+)件", log)
+        # 進捗・成功数のチェック
+        #   翻訳: 「進捗: X/Y（... 成功: Z件）」
+        #   バックアップ: 「進捗: X/Y（DL成功 Z / 失敗 W ...）」
+        matches = re.findall(r"進捗: (\d+)/(\d+)（(?:[^）]*?成功: (\d+)件|DL成功 (\d+))", log)
         if matches:
-            done, total, success = map(int, matches[-1])
+            last = matches[-1]
+            done, total = int(last[0]), int(last[1])
+            success = int(last[2] or last[3])
             if last_done is not None and last_success is not None:
                 if done - last_done >= args.min_progress and success == last_success:
                     if not low_success_warned:
