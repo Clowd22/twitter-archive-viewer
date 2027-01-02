@@ -104,12 +104,26 @@ TWITTER_TWID=<Xのtwid Cookie>
 ## デプロイ
 
 - **GitHub Pages**: `git push` で自動反映（`likes.html` / `likes_data.json` / `likes_chunks/`）。
-- **Cloudflare**（`https://twitter-archive-viewer.syu6790.workers.dev/likes`）: サイト変更時のみ手動で再デプロイが必要：
+- **Cloudflare**（`https://twitter-archive-viewer.syu6790.workers.dev/likes`）: サイト変更時のみ手動で再デプロイが必要。
+  Worker は静的ファイル配信（`site/`）＋共有ストレージ API（KV: `FILTERS_KV`）を担当する。
+  設定ファイルは `cloudflare/worker.js` と `cloudflare/wrangler.jsonc` に保存済み。
+
   ```powershell
-  # サイトファイル一式（likes.html, likes_data.json, likes_chunks など）のあるディレクトリで
-  npx wrangler deploy --assets .
+  # デプロイ用ディレクトリを用意
+  mkdir cf_deploy\site -Force
+  copy cloudflare\worker.js cf_deploy\
+  copy cloudflare\wrangler.jsonc cf_deploy\
+  # サイトファイル一式を site/ へコピー（likes.html, likes_data.json, likes_chunks, index.html, viewer_data.json, downloaded_images, img など）
+  copy likes.html cf_deploy\site\
+  copy likes_data.json cf_deploy\site\
+  xcopy /E /I /Y likes_chunks cf_deploy\site\likes_chunks
+  # デプロイ
+  cd cf_deploy
+  npx wrangler deploy
   ```
-  `wrangler.jsonc` に `{"name":"twitter-archive-viewer","compatibility_date":"2026-12-17"}` が必要。
+
+  - 共有ストレージ API: `GET/PUT https://twitter-archive-viewer.syu6790.workers.dev/api/store/filters` と `/api/store/favs`（KV 保存、認証なし）。
+  - `likes.html` は保存フィルター・お気に入りをこの API 経由で複数端末共有する（失敗時は localStorage にフォールバック）。
 
 ## 注意事項
 
