@@ -84,6 +84,15 @@ body {
 .back-to-top.visible { display: flex; }
 .tweet-translation { color: #71767b; font-size: 13px; margin: 4px 0 8px; line-height: 1.5; border-left: 3px solid #2f3336; padding-left: 10px; }
 .tweet-translation a { color: #1d9bf0; }
+.saved-filters-bar { display: flex; gap: 6px; padding: 0 16px 10px; flex-wrap: wrap; align-items: center; }
+.saved-filters-bar .label { color: #71767b; font-size: 12px; margin-right: 2px; }
+.saved-filter-chip { display: inline-flex; align-items: center; gap: 4px; background: #16181c; border: 1px solid #2f3336; border-radius: 9999px; padding: 4px 10px; font-size: 12px; color: #e7e9ea; cursor: pointer; max-width: 100%; }
+.saved-filter-chip:hover { border-color: #1d9bf0; background: #1d9bf0; color: #fff; }
+.saved-filter-chip .remove { color: #71767b; padding: 0 2px; cursor: pointer; }
+.saved-filter-chip:hover .remove { color: rgba(255,255,255,0.8); }
+.saved-filter-chip .remove:hover { color: #ff6b6b; }
+.save-filter-btn { background: transparent; border: 1px dashed #2f3336; color: #71767b; border-radius: 9999px; padding: 5px 12px; font-size: 12px; cursor: pointer; }
+.save-filter-btn:hover { color: #1d9bf0; border-color: #1d9bf0; }
 </style>
 </head>
 <body>
@@ -117,7 +126,9 @@ body {
             <option value="desc">新しい順（降順）</option>
             <option value="asc">古い順（昇順）</option>
         </select>
+        <button class="save-filter-btn" onclick="saveCurrentFilter()" title="現在の絞り込み条件を保存して後で使えるようにする">★ 条件を保存</button>
     </div>
+    <div class="saved-filters-bar" id="savedFiltersBar" style="display:none;"></div>
     <div id="tweetsContainer"></div>
     <div class="loading" id="loadingIndicator" style="display:none;">
         読み込み中...
@@ -160,6 +171,103 @@ function toggleFav(key, btn) {
     if (favs[key]) { delete favs[key]; btn.classList.remove('faved'); }
     else { favs[key] = true; btn.classList.add('faved'); }
     setFavs(favs);
+}
+
+function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+}
+
+// 保存フィルター（localStorage）
+const SAVED_FILTERS_KEY = 'twitter_likes_saved_filters';
+function getSavedFilters() {
+    try { return JSON.parse(localStorage.getItem(SAVED_FILTERS_KEY) || '[]'); } catch { return []; }
+}
+function setSavedFilters(arr) {
+    localStorage.setItem(SAVED_FILTERS_KEY, JSON.stringify(arr));
+}
+function currentFilterState() {
+    return {
+        filter: currentFilter,
+        search: currentSearch,
+        author: currentAuthor,
+        dateFrom: currentDateFrom,
+        dateTo: currentDateTo,
+        sort: currentSort
+    };
+}
+function describeFilterState(s) {
+    const parts = [];
+    if (s.author) parts.push('@' + s.author);
+    if (s.search) parts.push('検索:' + s.search);
+    const filterLabels = { image: '画像あり', video: '動画あり', fav: '❤ お気に入り' };
+    if (s.filter && s.filter !== 'all') parts.push(filterLabels[s.filter] || s.filter);
+    if (s.dateFrom || s.dateTo) parts.push(`${s.dateFrom || ''}〜${s.dateTo || ''}`);
+    if (s.sort === 'asc') parts.push('古い順');
+    return parts.join(' / ') || 'すべて';
+}
+function saveCurrentFilter() {
+    const state = currentFilterState();
+    const saved = getSavedFilters();
+    const key = JSON.stringify(state);
+    const exists = saved.some(s => JSON.stringify(s) === key);
+    if (!exists) {
+        if (saved.length >= 30) saved.pop();
+        saved.unshift(state);
+        setSavedFilters(saved);
+    }
+    renderSavedFilters();
+    const btn = document.querySelector('.save-filter-btn');
+    if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = exists ? '✓ 保存済み' : '✓ 保存しました';
+        setTimeout(() => { btn.textContent = orig; }, 1200);
+    }
+}
+function applySavedFilter(idx) {
+    const saved = getSavedFilters();
+    const s = saved[idx];
+    if (!s) return;
+    currentFilter = s.filter || 'all';
+    currentSearch = s.search || '';
+    currentAuthor = s.author || '';
+    currentDateFrom = s.dateFrom || '';
+    currentDateTo = s.dateTo || '';
+    currentSort = s.sort || 'desc';
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) searchInput.value = currentSearch;
+    const sortSelect = document.getElementById('sortSelect');
+    if (sortSelect) sortSelect.value = currentSort;
+    document.getElementById('dateFrom').value = currentDateFrom;
+    document.getElementById('dateTo').value = currentDateTo;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === currentFilter));
+    updateAuthorFilterBar();
+    applyFiltersFull();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function deleteSavedFilter(idx) {
+    const saved = getSavedFilters();
+    saved.splice(idx, 1);
+    setSavedFilters(saved);
+    renderSavedFilters();
+}
+function renderSavedFilters() {
+    const bar = document.getElementById('savedFiltersBar');
+    if (!bar) return;
+    const saved = getSavedFilters();
+    if (!saved.length) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
+    }
+    bar.style.display = 'flex';
+    bar.innerHTML = '<span class="label">保存済み:</span>' + saved.map((s, i) =>
+        `<span class="saved-filter-chip" onclick="applySavedFilter(${i})" title="クリックでこの条件を適用">
+            ${escapeHtml(describeFilterState(s))}
+            <span class="remove" onclick="event.stopPropagation(); deleteSavedFilter(${i})" title="削除">✕</span>
+        </span>`
+    ).join('');
 }
 
 function extractHandle(url) {
@@ -386,7 +494,7 @@ function updateAuthorFilterBar() {
     const bar = document.getElementById('authorFilterBar');
     if (currentAuthor) {
         bar.style.display = 'flex';
-        bar.innerHTML = `<span class="author-filter-tag">@${currentAuthor} のいいね <button onclick="clearAuthorFilter()">✕</button></span>`;
+        bar.innerHTML = `<span class="author-filter-tag">@${currentAuthor} のいいね <button onclick="saveCurrentFilter()" title="このフィルターを保存して後で使う" style="font-size:12px;">★保存</button> <button onclick="clearAuthorFilter()" title="解除">✕</button></span>`;
     } else {
         bar.style.display = 'none';
         bar.innerHTML = '';
@@ -475,6 +583,9 @@ window.addEventListener('scroll', () => {
 document.getElementById('backToTop').addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 });
+
+// 保存済みフィルターを表示
+renderSavedFilters();
 
 // 年ごとのチャンクを遅延読み込み（初期表示を高速化）
 fetch('likes_chunks/index.json')
