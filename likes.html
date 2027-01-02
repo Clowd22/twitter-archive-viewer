@@ -486,13 +486,8 @@ function renderBatch() {
 
 function updateHeaderCount() {
     const shown = filteredTweets.length;
-    if (allTweets.length < totalCount) {
-        document.getElementById('headerCount').textContent =
-            `${shown}件 / 全${totalCount}件（${allTweets.length}件読み込み済み）`;
-    } else {
-        document.getElementById('headerCount').textContent =
-            `${shown}件 / 全${allTweets.length}件`;
-    }
+    const total = totalCount || allTweets.length;
+    document.getElementById('headerCount').textContent = `${shown}件 / 全${total}件`;
 }
 
 function prepareTweets(arr) {
