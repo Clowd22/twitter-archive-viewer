@@ -11,6 +11,7 @@ Playwright + Cookie 注入で x.com/{username}/likes をスクロールし、
 """
 
 import browser_cookie3
+import os
 import re
 import json
 import sys
@@ -76,9 +77,21 @@ def main():
     if "--max-scroll" in args:
         max_scroll = int(args[args.index("--max-scroll") + 1])
 
-    # Cookie 抽出
-    cj = browser_cookie3.chrome(domain_name='.x.com')
-    cookies = [{'name': c.name, 'value': c.value, 'domain': c.domain, 'path': c.path or '/'} for c in cj]
+    # Cookie 抽出（env の TWITTER_AUTH_TOKEN/CT0/TWID 優先、browser_cookie3 はフォールバック）
+    cookies = []
+    _auth = os.environ.get("TWITTER_AUTH_TOKEN", "")
+    _ct0 = os.environ.get("TWITTER_CT0", "")
+    _twid = os.environ.get("TWITTER_TWID", "")
+    if _auth or _ct0:
+        if _auth:
+            cookies.append({"name": "auth_token", "value": _auth, "domain": ".x.com", "path": "/"})
+        if _ct0:
+            cookies.append({"name": "ct0", "value": _ct0, "domain": ".x.com", "path": "/"})
+        if _twid:
+            cookies.append({"name": "twid", "value": _twid, "domain": ".x.com", "path": "/"})
+    else:
+        cj = browser_cookie3.chrome(domain_name='.x.com')
+        cookies = [{'name': c.name, 'value': c.value, 'domain': c.domain, 'path': c.path or '/'} for c in cj]
 
     seen_urls = set()
     all_tweets = []

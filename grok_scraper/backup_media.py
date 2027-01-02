@@ -18,6 +18,7 @@ import sys
 import json
 import hashlib
 import subprocess
+import tempfile
 import urllib.request
 
 LIKES_FILE = "../likes_data.json"
@@ -41,7 +42,7 @@ def download(url):
 def upload_to_pcloud(data, filename):
     """rclone 経由で pCloud の Public Folder にアップロードし、ダイレクトリンクを返す"""
     # 一時ファイルに保存（アップロード先と同じファイル名にする）
-    tmp = f"/tmp/{filename}"
+    tmp = os.path.join(tempfile.gettempdir(), filename)
     with open(tmp, "wb") as f:
         f.write(data)
     try:
