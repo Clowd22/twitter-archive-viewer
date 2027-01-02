@@ -90,8 +90,8 @@ def main():
             continue
         if not t.get("author_screen_name") and not redo:
             continue  # 削除済み・非公開は取得不可と分かっているのでスキップ
-        if not redo and "videos" in t:
-            continue
+        if not redo and t.get("videos_fetched"):
+            continue  # APIでの動画情報取得済み（DOM取得のみの項目は対象に残す）
         targets.append((t, m.group(1)))
     if limit:
         targets = targets[:limit]
@@ -108,8 +108,10 @@ def main():
             result = f.result()
             if result is not None:
                 videos, author_id = result
-                t["videos"] = videos
-                t["has_video"] = bool(videos)
+                if videos or not t.get("videos"):
+                    t["videos"] = videos
+                    t["has_video"] = bool(videos)
+                t["videos_fetched"] = True
                 if author_id and not t.get("author_id"):
                     t["author_id"] = author_id
                 ok += 1

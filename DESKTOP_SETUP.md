@@ -24,6 +24,7 @@
 
 - 動画は **5分（300秒）以内のものだけ** pCloud に本体をバックアップ（それ以上はサムネイルのみ）。
 - 画像・アイコン・動画・サムネイルは pCloud の `Public Folder/media/` に保存し、`https://filedn.com/ljwMqlYTJoJJfOpvUNq964V/media/...` のダイレクトリンクに差し替える。
+- **スクレイピング時（`likes_scraper.py` / `likes_scraper_ci.py`）に、ログイン済みブラウザの DOM から投稿者名・@ユーザー名・アイコン・日時・画像・動画サムネイルも直接取得する**（`dom_extract.py`）。これにより鍵アカウント（protected）のいいねも表示情報を取得できる（fxtwitter API は鍵アカウントに 401 を返すため、API取得は補完用）。既存データに欠けている投稿者情報なども、次回スクレイピング時に DOM 情報で補完される。
 
 ## 基本方針（固定の要望）
 

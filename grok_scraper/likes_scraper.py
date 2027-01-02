@@ -27,45 +27,7 @@ SCROLL_WAIT_MS = 2500  # スクロール後の読み込み待ち
 MAX_SCROLL = 300       # 最大スクロール回数（1回約10-20件）
 
 
-def extract_tweets(page):
-    """現在のDOMからツイート情報を抽出（いいね欄＝履歴ページの構造）"""
-    return page.evaluate("""() => {
-        const results = [];
-        document.querySelectorAll('article').forEach(art => {
-            // ツイートURL（a[href*="/status/"] の最初のもの）
-            let url = '';
-            const links = art.querySelectorAll('a[href*="/status/"]');
-            links.forEach(a => {
-                const m = a.getAttribute('href').match(/(\\/\\w+\\/status\\/\\d+)/);
-                if (m && !url) url = 'https://x.com' + m[1];
-            });
-            if (!url) return;  // ツイートURLが無いものはスキップ
-            // 本文：innerText から投稿者名・@・日時・メタデータを除去
-            const lines = (art.innerText || '').split('\\n').map(s => s.trim()).filter(s => s);
-            // 先頭2行（投稿者名、@ユーザー名）と日時行を除去
-            let start = 0;
-            if (lines[0] && !lines[0].startsWith('@')) start = 1;  // 投稿者名
-            if (lines[start] && lines[start].startsWith('@')) start += 1;  // @ユーザー名
-            // 日時行（相対表記・日付）を除去
-            if (start < lines.length && /^\\d|^[0-9]{4}年|時間|分|秒|日|昨日|月|年/.test(lines[start])) start += 1;
-            // 末尾のメタデータ（リプライ・RT・いいね数）を除去
-            let end = lines.length;
-            while (end > start && /^[\\d.,万]+$/.test(lines[end-1])) end -= 1;
-            const text = lines.slice(start, end).join(' ');
-            // 画像URL（プロフィール画像を除外し、メディア・動画サムネイルを取得）
-            const images = [];
-            art.querySelectorAll('img').forEach(i => {
-                const src = i.getAttribute('src') || '';
-                if (/pbs\\.twimg\\.com\\/(media|ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\\//.test(src)) {
-                    images.push(src);
-                }
-            });
-            // 動画の有無（video要素）
-            const hasVideo = art.querySelectorAll('video').length > 0;
-            results.push({ text, url, date: '', images, has_video: hasVideo });
-        });
-        return results;
-    }""")
+from dom_extract import extract_tweets, merge_tweets
 
 
 def main():
@@ -133,16 +95,12 @@ def main():
 
         browser.close()
 
-    # 既存データとマージ（新規を先頭に追加、古いデータを保持）
+    # 既存データとマージ（新規を先頭に追加、既存の欠けている情報はDOM情報で補完）
     merged = all_tweets
     try:
         with open(OUTPUT_FILE, encoding="utf-8") as f:
             existing = json.load(f)
-        existing_urls = {t.get("url") for t in existing}
-        for t in all_tweets:
-            if t["url"] not in existing_urls:
-                existing.insert(0, t)
-        merged = existing
+        merged = merge_tweets(existing, all_tweets)
     except Exception:
         pass
 

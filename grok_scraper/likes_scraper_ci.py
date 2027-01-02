@@ -20,6 +20,8 @@ try:
 except ImportError:
     from playwright.sync_api import sync_playwright
 
+from dom_extract import extract_tweets, merge_tweets
+
 USERNAME = os.environ.get("TWITTER_USERNAME", "Clowds_728")
 OUTPUT_FILE = "../likes_data.json"
 MAX_SCROLL = 120  # スクロール限界（約640件）に達するのに十分な回数
@@ -56,39 +58,6 @@ def get_cookies():
         print("[エラー] Cookie が設定されていません", flush=True)
         sys.exit(1)
     return cookies
-
-
-def extract_tweets(page):
-    return page.evaluate("""() => {
-        const results = [];
-        document.querySelectorAll('article').forEach(art => {
-            let url = '';
-            const links = art.querySelectorAll('a[href*="/status/"]');
-            links.forEach(a => {
-                const m = a.getAttribute('href').match(/(\\/\\w+\\/status\\/\\d+)/);
-                if (m && !url) url = 'https://x.com' + m[1];
-            });
-            if (!url) return;
-            const lines = (art.innerText || '').split('\\n').map(s => s.trim()).filter(s => s);
-            let start = 0;
-            if (lines[0] && !lines[0].startsWith('@')) start = 1;
-            if (lines[start] && lines[start].startsWith('@')) start += 1;
-            if (start < lines.length && /^\\d|^[0-9]{4}年|時間|分|秒|日|昨日|月|年/.test(lines[start])) start += 1;
-            let end = lines.length;
-            while (end > start && /^[\\d.,万]+$/.test(lines[end-1])) end -= 1;
-            const text = lines.slice(start, end).join(' ');
-            const images = [];
-            art.querySelectorAll('img').forEach(i => {
-                const src = i.getAttribute('src') || '';
-                if (/pbs\\.twimg\\.com\\/(media|ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\\//.test(src)) {
-                    images.push(src);
-                }
-            });
-            const hasVideo = art.querySelectorAll('video').length > 0;
-            results.push({ text, url, date: '', images, has_video: hasVideo });
-        });
-        return results;
-    }""")
 
 
 def main():
@@ -148,16 +117,12 @@ def main():
             page.wait_for_timeout(SCROLL_WAIT_MS)
         browser.close()
 
-    # 既存データとマージ（古いデータを保持しつつ、新規を先頭に追加）
+    # 既存データとマージ（新規を先頭に追加、既存の欠けている情報はDOM情報で補完）
     merged = all_tweets
     try:
         with open(OUTPUT_FILE, encoding="utf-8") as f:
             existing = json.load(f)
-        existing_urls = {t.get("url") for t in existing}
-        for t in all_tweets:
-            if t["url"] not in existing_urls:
-                existing.insert(0, t)
-        merged = existing
+        merged = merge_tweets(existing, all_tweets)
     except Exception:
         pass
 
