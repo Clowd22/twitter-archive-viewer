@@ -82,6 +82,17 @@ def main():
     json.dump(data, open(LIKES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print(f"\n完了: {done}件処理 / 画像あり {has_image}件", flush=True)
 
+    # Discord に完了通知
+    import subprocess
+    try:
+        subprocess.run(
+            ["python3", "notify.py", "--success",
+             f"画像・投稿者情報の取得が完了しました。{done}件処理 / 画像あり {has_image}件"],
+            capture_output=True, timeout=30,
+        )
+    except Exception:
+        pass
+
 
 if __name__ == "__main__":
     main()
