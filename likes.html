@@ -78,6 +78,7 @@ body {
 .tweet-link { color: #1d9bf0; font-size: 13px; text-decoration: none; }
 .tweet-link:hover { text-decoration: underline; }
 .tweet-actions { display: flex; gap: 16px; margin-top: 6px; align-items: center; justify-content: space-between; }
+.tweet-actions-left { display: flex; gap: 8px; align-items: center; }
 .tweet-action { display: flex; align-items: center; gap: 4px; color: #71767b; font-size: 13px; cursor: pointer; background: none; border: none; padding: 4px 8px; border-radius: 9999px; }
 .tweet-action:hover { color: #1d9bf0; }
 .tweet-action.faved { color: #f91880; }
@@ -103,6 +104,20 @@ body {
 .tweet-original { border-left: 3px solid #2f3336; padding-left: 10px; margin: 4px 0 8px; }
 .tweet-original .tweet-text { font-size: 14px; }
 .filter-loading { padding: 8px 16px; color: #1d9bf0; font-size: 13px; border-bottom: 1px solid #2f3336; background: rgba(29,155,240,0.08); text-align: center; }
+.tweet.focused { background: rgba(29,155,240,0.12); box-shadow: inset 3px 0 0 #1d9bf0; }
+#tweetsContainer.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; padding: 8px; }
+.gallery-item { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; cursor: pointer; background: #16181c; }
+.gallery-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-item .video-play-icon { width: 36px; height: 36px; font-size: 16px; }
+.gallery-item .video-duration { font-size: 10px; }
+.gallery-empty { padding: 40px 16px; text-align: center; color: #71767b; font-size: 14px; grid-column: 1 / -1; }
+.ng-dialog { background: #16181c; border: 1px solid #2f3336; border-radius: 16px; padding: 18px; width: min(92vw, 420px); color: #e7e9ea; }
+.ng-dialog h2 { font-size: 17px; margin-bottom: 10px; }
+.ng-dialog label { display: block; font-size: 12px; color: #71767b; margin: 10px 0 4px; }
+.ng-dialog textarea { width: 100%; background: #202327; border: 1px solid #2f3336; border-radius: 8px; color: #e7e9ea; padding: 8px; font-size: 13px; resize: vertical; font-family: inherit; }
+.ng-dialog .ng-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.ng-dialog .ng-actions button { border-radius: 9999px; padding: 7px 16px; font-size: 13px; cursor: pointer; border: 1px solid #2f3336; background: transparent; color: #e7e9ea; }
+.ng-dialog .ng-actions button.primary { background: #1d9bf0; border-color: #1d9bf0; color: #fff; }
 .saved-filters-bar { display: flex; gap: 6px; padding: 0 16px 10px; flex-wrap: wrap; align-items: center; }
 .saved-filters-bar .label { color: #71767b; font-size: 12px; margin-right: 2px; }
 .saved-filter-chip { display: inline-flex; align-items: center; gap: 4px; background: #16181c; border: 1px solid #2f3336; border-radius: 9999px; padding: 4px 10px; font-size: 12px; color: #e7e9ea; cursor: pointer; max-width: 100%; }
@@ -147,6 +162,9 @@ body {
     <div class="sort-bar" id="sortBar">
         <button class="sort-btn active" data-sort="desc">↓ 新しい順</button>
         <button class="sort-btn" data-sort="asc">↑ 古い順</button>
+        <button class="sort-btn" data-sort="random" title="ランダムに並べ替え">🎲 ランダム</button>
+        <button class="sort-btn" id="galleryToggle" onclick="toggleGallery()" title="画像・動画だけをグリッド表示">🖼 ギャラリー</button>
+        <button class="sort-btn" onclick="openNgModal()" title="NGワード・NGユーザーの設定">🚫 NG</button>
     </div>
     <div class="filter-loading" id="filterLoading" style="display:none;">他の年のデータを読み込み中…</div>
     <div id="tweetsContainer"></div>
@@ -159,6 +177,19 @@ body {
     <img src="" alt="" id="modalImage">
     <video id="modalVideo" controls playsinline></video>
 </div>
+<div class="modal-overlay" id="ngModal">
+    <div class="ng-dialog" onclick="event.stopPropagation()">
+        <h2>NG設定</h2>
+        <label>NGワード（1行に1つ／本文・投稿者名に部分一致で非表示）</label>
+        <textarea id="ngWords" rows="5" placeholder="例: ネタバレ"></textarea>
+        <label>NGユーザー（@ID または表示名、1行に1つ）</label>
+        <textarea id="ngUsers" rows="4" placeholder="例: @spam_account"></textarea>
+        <div class="ng-actions">
+            <button onclick="closeNgModal()">キャンセル</button>
+            <button class="primary" onclick="saveNg()">保存</button>
+        </div>
+    </div>
+</div>
 <button class="back-to-top" id="backToTop">↑<span style="font-size:10px;">トップ</span></button>
 
 <script>
@@ -168,6 +199,9 @@ let displayedCount = 0;
 let currentFilter = 'all';
 let currentSearch = '';
 let currentSearchMode = 'both'; // 'both' | 'text' | 'author'
+let viewMode = 'list';          // 'list' | 'gallery'
+let randomSeed = 1;             // ランダム並び替え用シード
+let focusIndex = -1;            // j/k キー操作のフォーカス位置
 let currentSort = 'desc';
 let currentDateFrom = '';
 let currentDateTo = '';
@@ -209,6 +243,43 @@ function toggleFav(key, btn) {
     pushShared('favs', favs);
 }
 
+// NG設定（NGワード・NGユーザー）
+const NG_KEY = 'twitter_likes_ng';
+function getNg() {
+    try {
+        const v = JSON.parse(localStorage.getItem(NG_KEY) || '{}');
+        return { words: Array.isArray(v.words) ? v.words : [], users: Array.isArray(v.users) ? v.users : [] };
+    } catch { return { words: [], users: [] }; }
+}
+function setNg(ng) { localStorage.setItem(NG_KEY, JSON.stringify(ng)); }
+let currentNg = { words: [], users: [] };
+function reloadNg() {
+    const ng = getNg();
+    currentNg = {
+        words: ng.words.map(w => String(w).trim().toLowerCase()).filter(Boolean),
+        users: ng.users.map(u => String(u).trim().replace(/^@+/, '').toLowerCase()).filter(Boolean)
+    };
+}
+function openNgModal() {
+    const ng = getNg();
+    document.getElementById('ngWords').value = ng.words.join('\n');
+    document.getElementById('ngUsers').value = ng.users.join('\n');
+    document.getElementById('ngModal').classList.add('active');
+}
+function closeNgModal() {
+    document.getElementById('ngModal').classList.remove('active');
+}
+function saveNg() {
+    const words = document.getElementById('ngWords').value.split('\n').map(s => s.trim()).filter(Boolean);
+    const users = document.getElementById('ngUsers').value.split('\n').map(s => s.trim()).filter(Boolean);
+    const ng = { words, users };
+    setNg(ng);
+    reloadNg();
+    pushShared('ng', ng);
+    closeNgModal();
+    applyFilters();
+}
+
 function escapeHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
         { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -248,6 +319,7 @@ function describeFilterState(s) {
     if (s.filter && s.filter !== 'all') parts.push(filterLabels[s.filter] || s.filter);
     if (s.dateFrom || s.dateTo) parts.push(`${s.dateFrom || ''}〜${s.dateTo || ''}`);
     if (s.sort === 'asc') parts.push('古い順');
+    else if (s.sort === 'random') parts.push('ランダム');
     return parts.join(' / ') || 'すべて';
 }
 function hasActiveFilter(s) {
@@ -280,7 +352,7 @@ function applySavedFilter(idx) {
     const searchInput = document.getElementById('searchInput');
     if (searchInput) searchInput.value = currentSearch;
     document.querySelectorAll('.search-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === currentSearchMode));
-    document.querySelectorAll('.sort-btn').forEach(b => b.classList.toggle('active', b.dataset.sort === currentSort));
+    document.querySelectorAll('.sort-btn[data-sort]').forEach(b => b.classList.toggle('active', b.dataset.sort === currentSort));
     document.getElementById('dateFrom').value = currentDateFrom;
     document.getElementById('dateTo').value = currentDateTo;
     document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === currentFilter));
@@ -318,6 +390,20 @@ function initSharedPrefs() {
             if (allTweets.length) applyFilters(true);
         } else if (Object.keys(local).length > 0) {
             pushShared('favs', local);
+        }
+    }).catch(() => {});
+
+    // NG設定を共有KVから取得（無ければローカルを共有へ）
+    fetch(syncUrl('ng')).then(r => r.ok ? r.json() : null).then(remote => {
+        if (!remote || typeof remote !== 'object' || Array.isArray(remote)) return;
+        const hasRemote = (remote.words && remote.words.length) || (remote.users && remote.users.length);
+        const local = getNg();
+        if (hasRemote) {
+            setNg({ words: remote.words || [], users: remote.users || [] });
+            reloadNg();
+            if (allTweets.length) applyFilters();
+        } else if (local.words.length || local.users.length) {
+            pushShared('ng', local);
         }
     }).catch(() => {});
 }
@@ -484,7 +570,10 @@ function createTweetEl(t) {
             ${quoteHtml(t.quote)}
             ${mediaHtml}
             <div class="tweet-actions">
-                ${t.url ? `<a class="tweet-action" href="${t.url}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 3h7v7l-1.94-1.94-4.03 4.03-1.41-1.41 4.03-4.03L14 3zM19 13v6H5V5h6V3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-6h-2z"/></svg>開く</a>` : ''}
+                <div class="tweet-actions-left">
+                    ${t.url ? `<a class="tweet-action" href="${t.url}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 3h7v7l-1.94-1.94-4.03 4.03-1.41-1.41 4.03-4.03L14 3zM19 13v6H5V5h6V3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-6h-2z"/></svg>開く</a>` : ''}
+                    <button class="tweet-action copy-btn" onclick="copyTweet(event, '${key}')" title="本文をコピー"><svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>コピー</button>
+                </div>
                 <button class="tweet-action fav-btn ${isFav ? 'faved' : ''}" onclick="toggleFav('${key}', this)" title="お気に入り" aria-label="お気に入り">
                     <svg viewBox="0 0 24 24"><path class="heart-outline" d="M16.697 5.5c-1.222-.06-2.679.51-3.89 2.16l-.805 1.09-.806-1.09C9.984 6.01 8.526 5.44 7.304 5.5c-1.243.07-2.349.78-2.91 1.91-.552 1.12-.633 2.78.479 4.82 1.074 1.97 3.257 4.27 7.129 6.61 3.87-2.34 6.052-4.64 7.126-6.61 1.111-2.04 1.03-3.7.477-4.82-.561-1.13-1.666-1.84-2.908-1.91z"/><path class="heart-filled" d="M20.884 13.19c-1.351 2.48-4.001 5.12-8.379 7.67l-.503.3-.504-.3c-4.379-2.55-7.029-5.19-8.382-7.67-1.36-2.5-1.45-4.68-.54-6.5.89-1.8 2.56-2.89 4.462-3 1.89-.1 3.71.77 5.462 2.9 1.75-2.13 3.57-3 5.46-2.9 1.9.11 3.57 1.2 4.462 3 .91 1.82.82 4-.538 6.5z"/></svg>
                 </button>
@@ -494,16 +583,74 @@ function createTweetEl(t) {
     return div;
 }
 
+function createGalleryItems(t) {
+    const items = [];
+    const addImage = (src) => {
+        if (!src) return;
+        const div = document.createElement('div');
+        div.className = 'gallery-item';
+        div.innerHTML = `<img src="${src}" alt="" loading="lazy">`;
+        div.addEventListener('click', (e) => openModal(e, src));
+        items.push(div);
+    };
+    (t.images || []).forEach(addImage);
+    (t.videos || []).forEach(v => {
+        const thumb = v.thumbnail || '';
+        if (!thumb) return;
+        const dur = Number(v.duration) || 0;
+        const backed = (v.url || '').includes('filedn.com');
+        const div = document.createElement('div');
+        div.className = 'gallery-item';
+        div.innerHTML = `<img src="${thumb}" alt="" loading="lazy">
+            <div class="video-play-icon">▶</div>
+            ${dur > 0 ? `<span class="video-duration">${formatDuration(dur)}</span>` : ''}`;
+        div.addEventListener('click', (e) => {
+            if (backed) openVideoModal(e, v.url);
+            else openTweet(e, t.url || '');
+        });
+        items.push(div);
+    });
+    return items;
+}
+
 function renderBatch() {
     const container = document.getElementById('tweetsContainer');
-    const end = Math.min(displayedCount + BATCH, filteredTweets.length);
     const fragment = document.createDocumentFragment();
-    for (let i = displayedCount; i < end; i++) {
-        fragment.appendChild(createTweetEl(filteredTweets[i]));
+    if (viewMode === 'gallery') {
+        container.classList.add('gallery-grid');
+        let i = displayedCount;
+        let added = 0;
+        while (i < filteredTweets.length && added < BATCH) {
+            const items = createGalleryItems(filteredTweets[i]);
+            for (const el of items) { fragment.appendChild(el); added++; }
+            i++;
+        }
+        if (displayedCount === 0 && added === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'gallery-empty';
+            empty.textContent = '画像・動画のあるツイートがありません';
+            fragment.appendChild(empty);
+        }
+        container.appendChild(fragment);
+        displayedCount = i;
+    } else {
+        container.classList.remove('gallery-grid');
+        const end = Math.min(displayedCount + BATCH, filteredTweets.length);
+        for (let i = displayedCount; i < end; i++) {
+            fragment.appendChild(createTweetEl(filteredTweets[i]));
+        }
+        container.appendChild(fragment);
+        displayedCount = end;
     }
-    container.appendChild(fragment);
-    displayedCount = end;
     updateHeaderCount();
+}
+
+function toggleGallery() {
+    viewMode = viewMode === 'gallery' ? 'list' : 'gallery';
+    const btn = document.getElementById('galleryToggle');
+    if (btn) btn.classList.toggle('active', viewMode === 'gallery');
+    focusIndex = -1;
+    applyFilters();
 }
 
 function updateHeaderCount() {
@@ -539,7 +686,7 @@ function loadNextChunk() {
             allTweets = allTweets.concat(chunk);
             loadingChunk = false;
             computeFiltered();
-            if (currentSort === 'asc') {
+            if (currentSort === 'asc' || currentSort === 'random') {
                 displayedCount = 0;
                 document.getElementById('tweetsContainer').innerHTML = '';
             }
@@ -562,8 +709,8 @@ function scheduleIncrementalRefresh() {
         refreshTimer = null;
         computeFiltered();
         updateHeaderCount();
-        // 昇順のときは表示順が変わるため作り直す
-        if (currentSort === 'asc') {
+        // 昇順・ランダムのときは表示順が変わるため作り直す
+        if (currentSort === 'asc' || currentSort === 'random') {
             displayedCount = 0;
             document.getElementById('tweetsContainer').innerHTML = '';
             renderBatch();
@@ -608,6 +755,13 @@ function applyFiltersFull() {
     }
 }
 
+function randVal(t) {
+    const key = getTweetKey(t);
+    let h = randomSeed >>> 0;
+    for (let i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) >>> 0;
+    return h;
+}
+
 function computeFiltered() {
     const favs = currentFilter === 'fav' ? getFavs() : null;
     const q = currentSearch ? currentSearch.toLowerCase() : '';
@@ -622,6 +776,12 @@ function computeFiltered() {
         if (currentFilter === 'video' && !(t.has_video || (t.videos && t.videos.length > 0))) return false;
         if (currentFilter === 'fav' && !favs[getTweetKey(t)]) return false;
         if (currentAuthor && (t.author_screen_name || '') !== currentAuthor) return false;
+        // NG設定
+        if (currentNg.users.length && currentNg.users.some(u => (t._authorSearch || '').includes(u))) return false;
+        if (currentNg.words.length) {
+            const hay = t._search || '';
+            if (currentNg.words.some(w => hay.includes(w))) return false;
+        }
         if (q) {
             let ok = false;
             if (searchMode === 'text') {
@@ -650,16 +810,20 @@ function computeFiltered() {
     });
 
     // 並び順
-    filteredTweets.sort((a, b) => {
-        const da = a.date || '', db = b.date || '';
-        if (asc) return da < db ? -1 : (da > db ? 1 : 0);
-        return da > db ? -1 : (da < db ? 1 : 0);
-    });
+    if (currentSort === 'random') {
+        filteredTweets.sort((a, b) => randVal(a) - randVal(b));
+    } else {
+        filteredTweets.sort((a, b) => {
+            const da = a.date || '', db = b.date || '';
+            if (asc) return da < db ? -1 : (da > db ? 1 : 0);
+            return da > db ? -1 : (da < db ? 1 : 0);
+        });
+    }
 }
 
 function applyFilters(keepDisplay = false) {
     computeFiltered();
-    if (!keepDisplay || currentSort === 'asc') {
+    if (!keepDisplay || currentSort === 'asc' || currentSort === 'random') {
         displayedCount = 0;
         document.getElementById('tweetsContainer').innerHTML = '';
     }
@@ -728,10 +892,75 @@ function openVideoModal(event, src) {
     vid.play().catch(() => {});
 }
 
-document.getElementById('imageModal').addEventListener('click', () => {
+function closeImageModal() {
     const vid = document.getElementById('modalVideo');
     vid.pause();
     document.getElementById('imageModal').classList.remove('active');
+}
+
+document.getElementById('imageModal').addEventListener('click', closeImageModal);
+document.getElementById('ngModal').addEventListener('click', closeNgModal);
+
+function copyTweet(event, key) {
+    event.stopPropagation();
+    const t = allTweets.find(x => getTweetKey(x) === key);
+    if (!t) return;
+    const text = t.text || '';
+    const btn = event.currentTarget;
+    const orig = btn.innerHTML;
+    const done = () => {
+        btn.innerHTML = '✓ コピー';
+        setTimeout(() => { btn.innerHTML = orig; }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => {});
+    } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch {}
+        ta.remove();
+    }
+}
+
+// キーボード操作: j/k 移動, f お気に入り, o 開く, / 検索, Esc 閉じる
+function getTweetEls() {
+    return Array.from(document.getElementById('tweetsContainer').children)
+        .filter(el => el.classList.contains('tweet'));
+}
+function focusTweet(idx) {
+    const els = getTweetEls();
+    if (!els.length) return;
+    idx = Math.max(0, Math.min(idx, els.length - 1));
+    document.querySelectorAll('.tweet.focused').forEach(e => e.classList.remove('focused'));
+    els[idx].classList.add('focused');
+    els[idx].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    focusIndex = idx;
+}
+document.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) {
+        if (e.key === 'Escape') e.target.blur();
+        return;
+    }
+    if (e.key === 'Escape') { closeImageModal(); closeNgModal(); return; }
+    if (e.key === '/') { e.preventDefault(); document.getElementById('searchInput').focus(); return; }
+    if (e.key === 'g') { toggleGallery(); return; }
+    if (viewMode !== 'list') return;
+    if (e.key === 'j') {
+        e.preventDefault();
+        focusTweet(focusIndex < 0 ? 0 : focusIndex + 1);
+    } else if (e.key === 'k') {
+        e.preventDefault();
+        focusTweet(focusIndex <= 0 ? 0 : focusIndex - 1);
+    } else if (e.key === 'f') {
+        const el = document.querySelector('.tweet.focused .fav-btn');
+        if (el) el.click();
+    } else if (e.key === 'o') {
+        const a = document.querySelector('.tweet.focused .tweet-actions a');
+        if (a) a.click();
+    }
 });
 
 let searchTimeout;
@@ -765,11 +994,16 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
     });
 });
 
-document.querySelectorAll('.sort-btn').forEach(btn => {
+document.querySelectorAll('.sort-btn[data-sort]').forEach(btn => {
     btn.addEventListener('click', () => {
-        if (btn.dataset.sort === currentSort) return;
-        currentSort = btn.dataset.sort;
-        document.querySelectorAll('.sort-btn').forEach(b => b.classList.toggle('active', b.dataset.sort === currentSort));
+        const s = btn.dataset.sort;
+        if (s === 'random') {
+            randomSeed = (Date.now() % 1000000007) || 1; // クリックのたびに並び替え
+        } else if (s === currentSort) {
+            return;
+        }
+        currentSort = s;
+        document.querySelectorAll('.sort-btn[data-sort]').forEach(b => b.classList.toggle('active', b.dataset.sort === currentSort));
         applyFilters();
     });
 });
@@ -802,6 +1036,7 @@ document.getElementById('backToTop').addEventListener('click', () => {
 });
 
 // 保存済みフィルターを表示し、共有ストレージと同期
+reloadNg();
 renderSavedFilters();
 initSharedPrefs();
 

@@ -5,7 +5,7 @@ export default {
     // 共有ストレージ API（KV に保存）: /api/store/filters, /api/store/favs
     if (url.pathname.startsWith('/api/store/')) {
       const key = url.pathname.slice('/api/store/'.length);
-      const allowed = new Set(['filters', 'favs']);
+      const allowed = new Set(['filters', 'favs', 'ng']);
       const cors = {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
@@ -23,7 +23,7 @@ export default {
       }
       if (request.method === 'GET') {
         const val = await env.FILTERS_KV.get(key);
-        const fallback = key === 'favs' ? '{}' : '[]';
+        const fallback = (key === 'favs' || key === 'ng') ? '{}' : '[]';
         return new Response(val || fallback, {
           headers: { 'Content-Type': 'application/json', ...cors },
         });
@@ -39,7 +39,7 @@ export default {
             headers: { 'Content-Type': 'application/json', ...cors },
           });
         }
-        const okType = key === 'favs' ? (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        const okType = (key === 'favs' || key === 'ng') ? (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
                                       : Array.isArray(parsed);
         if (!okType) {
           return new Response('{"error":"invalid type"}', {
