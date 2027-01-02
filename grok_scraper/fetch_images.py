@@ -4,19 +4,21 @@
 
 - fxtwitter API（無料・認証なし）で、ツイートIDから画像URLを取得
 - pbs.twimg.com の直リンク（ホットリンク可能）を images に保存
+- 並列処理（10並列）で高速化
 - 進捗を定期的に保存（中断しても途中から再開可能）
 
 使い方:
   python fetch_images.py --limit 100   # 最大100件だけ
   python fetch_images.py               # 全件
+  python fetch_images.py --workers 20  # 並列数を指定（デフォルト10）
 """
 
 import os
 import re
 import sys
 import json
-import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 LIKES_FILE = "../likes_data.json"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
@@ -27,7 +29,7 @@ def fetch_tweet_data(tweet_id):
     url = f"https://api.fxtwitter.com/status/{tweet_id}"
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=20) as resp:
             d = json.loads(resp.read())
         tweet = d.get("tweet", {})
         media = tweet.get("media", {})
@@ -45,8 +47,11 @@ def fetch_tweet_data(tweet_id):
 
 def main():
     limit = None
+    workers = 10
     if "--limit" in sys.argv:
         limit = int(sys.argv[sys.argv.index("--limit") + 1])
+    if "--workers" in sys.argv:
+        workers = int(sys.argv[sys.argv.index("--workers") + 1])
 
     data = json.load(open(LIKES_FILE, encoding="utf-8"))
 
@@ -59,25 +64,26 @@ def main():
     if limit:
         targets = targets[:limit]
 
-    print(f"対象: {len(targets)}件（投稿者情報未取得のもの）", flush=True)
+    print(f"対象: {len(targets)}件（投稿者情報未取得のもの）/ 並列数: {workers}", flush=True)
 
     done = 0
     has_image = 0
-    for t, tid in targets:
-        result = fetch_tweet_data(tid)
-        if result:
-            t["images"] = result["images"]
-            t["author_name"] = result["author_name"]
-            t["author_screen_name"] = result["author_screen_name"]
-            t["author_avatar"] = result["author_avatar"]
-            if result["images"]:
-                has_image += 1
-        done += 1
-        if done % 50 == 0:
-            print(f"  進捗: {done}/{len(targets)}（画像あり: {has_image}件）", flush=True)
-            # 進捗保存
-            json.dump(data, open(LIKES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        time.sleep(0.3)  # レート制限回避
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futures = {ex.submit(fetch_tweet_data, tid): (t, tid) for t, tid in targets}
+        for f in as_completed(futures):
+            t, tid = futures[f]
+            result = f.result()
+            if result:
+                t["images"] = result["images"]
+                t["author_name"] = result["author_name"]
+                t["author_screen_name"] = result["author_screen_name"]
+                t["author_avatar"] = result["author_avatar"]
+                if result["images"]:
+                    has_image += 1
+            done += 1
+            if done % 200 == 0:
+                print(f"  進捗: {done}/{len(targets)}（画像あり: {has_image}件）", flush=True)
+                json.dump(data, open(LIKES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
     json.dump(data, open(LIKES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print(f"\n完了: {done}件処理 / 画像あり {has_image}件", flush=True)

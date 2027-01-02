@@ -29,8 +29,12 @@ body {
 .tweet { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #2f3336; }
 .tweet-avatar { width: 40px; height: 40px; border-radius: 50%; background: #2f3336; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #e7e9ea; font-size: 18px; object-fit: cover; }
 .tweet-content { flex: 1; min-width: 0; }
-.tweet-user { font-weight: 700; font-size: 15px; }
+.tweet-user { font-weight: 700; font-size: 15px; cursor: pointer; }
+.tweet-user:hover { text-decoration: underline; }
 .tweet-handle { color: #71767b; font-size: 14px; }
+.author-filter-tag { display: inline-flex; align-items: center; gap: 6px; background: #1d9bf0; color: white; border-radius: 9999px; padding: 4px 12px; font-size: 13px; margin: 0 4px; }
+.author-filter-tag button { background: none; border: none; color: white; cursor: pointer; font-size: 15px; padding: 0; line-height: 1; }
+.stats-bar { padding: 8px 16px; color: #71767b; font-size: 13px; border-bottom: 1px solid #2f3336; }
 .tweet-date { color: #71767b; font-size: 13px; margin: 2px 0 6px; }
 .tweet-text { white-space: pre-wrap; word-break: break-word; margin: 4px 0 8px; line-height: 1.5; }
 .tweet-text a { color: #1d9bf0; text-decoration: none; }
@@ -76,6 +80,7 @@ body {
         <button class="filter-btn" data-filter="video">動画あり</button>
         <button class="filter-btn" data-filter="fav">❤ お気に入り</button>
     </div>
+    <div class="filter-bar" id="authorFilterBar" style="display:none;"></div>
     <div class="range-bar">
         <label>期間:</label>
         <input type="date" id="dateFrom">
@@ -108,6 +113,7 @@ let currentSearch = '';
 let currentSort = 'desc';
 let currentDateFrom = '';
 let currentDateTo = '';
+let currentAuthor = '';  // 投稿者（@ユーザー名）での絞り込み
 const BATCH = 50;
 
 // お気に入り（localStorage）
@@ -175,7 +181,7 @@ function createTweetEl(t) {
         : `<div class="tweet-avatar">${initial}</div>`;
 
     const userHtml = name
-        ? `<span class="tweet-user">${name}</span> <span class="tweet-handle">${handle}</span>`
+        ? `<span class="tweet-user" onclick="filterByAuthor('${screenName}')" title="この投稿者のいいねだけ表示">${name}</span> <span class="tweet-handle">${handle}</span>`
         : `<span class="tweet-user">${handle}</span>`;
 
     const key = getTweetKey(t);
@@ -219,6 +225,7 @@ function applyFilters() {
         if (currentFilter === 'image' && (!t.images || t.images.length === 0)) return false;
         if (currentFilter === 'video' && !t.has_video) return false;
         if (currentFilter === 'fav' && !getFavs()[getTweetKey(t)]) return false;
+        if (currentAuthor && (t.author_screen_name || '') !== currentAuthor) return false;
         if (currentSearch) {
             const q = currentSearch.toLowerCase();
             if (!t.text || !t.text.toLowerCase().includes(q)) return false;
@@ -242,6 +249,29 @@ function applyFilters() {
     displayedCount = 0;
     document.getElementById('tweetsContainer').innerHTML = '';
     renderBatch();
+}
+
+function filterByAuthor(screenName) {
+    currentAuthor = screenName;
+    updateAuthorFilterBar();
+    applyFilters();
+}
+
+function clearAuthorFilter() {
+    currentAuthor = '';
+    updateAuthorFilterBar();
+    applyFilters();
+}
+
+function updateAuthorFilterBar() {
+    const bar = document.getElementById('authorFilterBar');
+    if (currentAuthor) {
+        bar.style.display = 'flex';
+        bar.innerHTML = `<span class="author-filter-tag">@${currentAuthor} のいいね <button onclick="clearAuthorFilter()">✕</button></span>`;
+    } else {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+    }
 }
 
 function openModal(event, src) {
