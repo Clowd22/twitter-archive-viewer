@@ -95,6 +95,7 @@ body {
 .back-to-top.visible { display: flex; }
 .tweet-translation { color: #71767b; font-size: 13px; margin: 4px 0 8px; line-height: 1.5; border-left: 3px solid #2f3336; padding-left: 10px; }
 .tweet-translation a { color: #1d9bf0; }
+.filter-loading { padding: 8px 16px; color: #1d9bf0; font-size: 13px; border-bottom: 1px solid #2f3336; background: rgba(29,155,240,0.08); text-align: center; }
 .saved-filters-bar { display: flex; gap: 6px; padding: 0 16px 10px; flex-wrap: wrap; align-items: center; }
 .saved-filters-bar .label { color: #71767b; font-size: 12px; margin-right: 2px; }
 .saved-filter-chip { display: inline-flex; align-items: center; gap: 4px; background: #16181c; border: 1px solid #2f3336; border-radius: 9999px; padding: 4px 10px; font-size: 12px; color: #e7e9ea; cursor: pointer; max-width: 100%; }
@@ -138,6 +139,7 @@ body {
         </select>
     </div>
     <div class="saved-filters-bar" id="savedFiltersBar" style="display:none;"></div>
+    <div class="filter-loading" id="filterLoading" style="display:none;">他の年のデータを読み込み中…</div>
     <div id="tweetsContainer"></div>
     <div class="loading" id="loadingIndicator" style="display:none;">
         読み込み中...
@@ -454,48 +456,115 @@ function updateHeaderCount() {
     }
 }
 
+function prepareTweets(arr) {
+    // 検索・絞り込み用の前処理（小文字化を事前計算して高速化）
+    for (const t of arr) {
+        if (t._search === undefined) {
+            t._search = ((t.text || '') + '\n' + (t.author_name || '') + '\n' + (t.author_screen_name || '')).toLowerCase();
+        }
+        if (t._authorLower === undefined) {
+            t._authorLower = (t.author_screen_name || '').toLowerCase();
+        }
+    }
+    return arr;
+}
+
 function loadNextChunk() {
-    if (loadingChunk || nextChunkIdx >= chunkIndex.length) return Promise.resolve();
+    if (loadingChunk || loadingAllChunks || nextChunkIdx >= chunkIndex.length) return Promise.resolve();
     loadingChunk = true;
     const entry = chunkIndex[nextChunkIdx++];
     return fetch('likes_chunks/' + entry.file)
         .then(r => r.json())
         .then(chunk => {
+            prepareTweets(chunk);
             allTweets = allTweets.concat(chunk);
             loadingChunk = false;
             renderAuthorStats();
-            applyFilters(true);
+            computeFiltered();
+            if (currentSort === 'asc') {
+                displayedCount = 0;
+                document.getElementById('tweetsContainer').innerHTML = '';
+            }
+            renderBatch();
         })
         .catch(() => { loadingChunk = false; });
 }
 
-async function ensureAllChunks() {
-    while (nextChunkIdx < chunkIndex.length) {
-        await loadNextChunk();
-    }
+let loadingAllChunks = false;
+let refreshTimer = null;
+
+function setLoadingIndicator(on) {
+    const el = document.getElementById('filterLoading');
+    if (el) el.style.display = on ? 'block' : 'none';
+}
+
+function scheduleIncrementalRefresh() {
+    if (refreshTimer) return;
+    refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        computeFiltered();
+        updateHeaderCount();
+        // 昇順のときは表示順が変わるため作り直す
+        if (currentSort === 'asc') {
+            displayedCount = 0;
+            document.getElementById('tweetsContainer').innerHTML = '';
+            renderBatch();
+        }
+    }, 120);
+}
+
+function loadAllChunksProgressive() {
+    if (loadingAllChunks || nextChunkIdx >= chunkIndex.length) return;
+    loadingAllChunks = true;
+    const entries = chunkIndex.slice(nextChunkIdx);
+    nextChunkIdx = chunkIndex.length;  // 残りはすべて予約
+    setLoadingIndicator(true);
+    let remaining = entries.length;
+    entries.forEach(entry => {
+        fetch('likes_chunks/' + entry.file)
+            .then(r => r.json())
+            .then(chunk => {
+                prepareTweets(chunk);
+                allTweets = allTweets.concat(chunk);
+                scheduleIncrementalRefresh();
+            })
+            .catch(() => {})
+            .finally(() => {
+                remaining--;
+                if (remaining === 0) {
+                    loadingAllChunks = false;
+                    setLoadingIndicator(false);
+                    renderAuthorStats();
+                    computeFiltered();
+                    updateHeaderCount();
+                }
+            });
+    });
 }
 
 function applyFiltersFull() {
+    // 1) 読み込み済みのデータでまず即座に絞り込み・表示
+    applyFilters();
+    // 2) 残りの年のデータは並列でバックグラウンド読み込みし、随時反映
     if (nextChunkIdx < chunkIndex.length) {
-        ensureAllChunks().then(() => applyFilters());
-    } else {
-        applyFilters();
+        loadAllChunksProgressive();
     }
 }
 
-function applyFilters(keepDisplay = false) {
+function computeFiltered() {
+    const favs = currentFilter === 'fav' ? getFavs() : null;
+    const q = currentSearch ? currentSearch.toLowerCase() : '';
+    const qAuthor = q ? q.replace(/^@+/, '') : '';
+    const asc = currentSort === 'asc';
     filteredTweets = allTweets.filter(t => {
         if (currentFilter === 'image' && (!t.images || t.images.length === 0)) return false;
         if (currentFilter === 'video' && !(t.has_video || (t.videos && t.videos.length > 0))) return false;
-        if (currentFilter === 'fav' && !getFavs()[getTweetKey(t)]) return false;
+        if (currentFilter === 'fav' && !favs[getTweetKey(t)]) return false;
         if (currentAuthor && (t.author_screen_name || '') !== currentAuthor) return false;
-        if (currentSearch) {
-            const q = currentSearch.toLowerCase();
-            const qAuthor = q.replace(/^@+/, '');
-            const textMatch = (t.text || '').toLowerCase().includes(q);
-            const nameMatch = (t.author_name || '').toLowerCase().includes(q) ||
-                (qAuthor.length > 0 && (t.author_screen_name || '').toLowerCase().includes(qAuthor));
-            if (!textMatch && !nameMatch) return false;
+        if (q) {
+            const hay = t._search || '';
+            const ok = hay.includes(q) || (qAuthor.length > 0 && hay.includes(qAuthor));
+            if (!ok) return false;
         }
         if (currentDateFrom || currentDateTo) {
             if (!t.date) return false;
@@ -509,10 +578,13 @@ function applyFilters(keepDisplay = false) {
     // 並び順
     filteredTweets.sort((a, b) => {
         const da = a.date || '', db = b.date || '';
-        if (currentSort === 'asc') return da < db ? -1 : (da > db ? 1 : 0);
+        if (asc) return da < db ? -1 : (da > db ? 1 : 0);
         return da > db ? -1 : (da < db ? 1 : 0);
     });
+}
 
+function applyFilters(keepDisplay = false) {
+    computeFiltered();
     if (!keepDisplay || currentSort === 'asc') {
         displayedCount = 0;
         document.getElementById('tweetsContainer').innerHTML = '';
@@ -673,6 +745,7 @@ fetch('likes_chunks/index.json')
         return fetch('likes_data.json')
             .then(r => r.json())
             .then(data => {
+                prepareTweets(data);
                 allTweets = data;
                 totalCount = data.length;
                 updateHeaderCount();
