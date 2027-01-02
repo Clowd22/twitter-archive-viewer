@@ -133,6 +133,9 @@ body {
 .saved-filter-chip .remove { color: #71767b; padding: 0 2px; cursor: pointer; }
 .saved-filter-chip:hover .remove { color: rgba(255,255,255,0.8); }
 .saved-filter-chip .remove:hover { color: #ff6b6b; }
+.saved-filter-chip .pin { color: #71767b; padding: 0 2px; cursor: pointer; }
+.saved-filter-chip:hover .pin { color: rgba(255,255,255,0.8); }
+.saved-filter-chip .pin:hover { color: #ffd700; }
 
 </style>
 </head>
@@ -339,15 +342,51 @@ function describeFilterState(s) {
 function hasActiveFilter(s) {
     return !!(s.author || s.search || (s.filter && s.filter !== 'all') || s.dateFrom || s.dateTo);
 }
+function filterKey(s) {
+    return JSON.stringify({
+        filter: s.filter || 'all',
+        search: s.search || '',
+        searchMode: s.searchMode || 'both',
+        author: s.author || '',
+        dateFrom: s.dateFrom || '',
+        dateTo: s.dateTo || '',
+        sort: s.sort || 'desc'
+    });
+}
 function autoSaveCurrentFilter() {
     const state = currentFilterState();
     if (!hasActiveFilter(state)) return;
     const saved = getSavedFilters();
-    const key = JSON.stringify(state);
-    const idx = saved.findIndex(s => JSON.stringify(s) === key);
-    if (idx >= 0) saved.splice(idx, 1);
-    saved.unshift(state);
-    if (saved.length > 30) saved.length = 30;
+    const key = filterKey(state);
+    const idx = saved.findIndex(s => filterKey(s) === key);
+    let pinned = false;
+    if (idx >= 0) {
+        pinned = !!saved[idx].pinned;
+        saved.splice(idx, 1);
+    }
+    const entry = Object.assign({}, state);
+    if (pinned) entry.pinned = true;
+    saved.unshift(entry);
+    // 固定を先頭に、未固定は新しい順のまま
+    saved.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    // 上限30件（あふれたら末尾の未固定から削除）
+    while (saved.length > 30) {
+        let drop = -1;
+        for (let i = saved.length - 1; i >= 0; i--) {
+            if (!saved[i].pinned) { drop = i; break; }
+        }
+        if (drop < 0) break;
+        saved.splice(drop, 1);
+    }
+    setSavedFilters(saved);
+    pushShared('filters', saved);
+    renderSavedFilters();
+}
+function togglePinFilter(idx) {
+    const saved = getSavedFilters();
+    if (!saved[idx]) return;
+    saved[idx].pinned = !saved[idx].pinned;
+    saved.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
     setSavedFilters(saved);
     pushShared('filters', saved);
     renderSavedFilters();
@@ -421,22 +460,38 @@ function initSharedPrefs() {
         }
     }).catch(() => {});
 }
+function savedFilterChipHtml(s, i) {
+    const pinned = !!s.pinned;
+    return `<span class="saved-filter-chip" onclick="applySavedFilter(${i})" title="クリックでこの条件を適用">
+        ${escapeHtml(describeFilterState(s))}
+        <span class="pin" onclick="event.stopPropagation(); togglePinFilter(${i})" title="${pinned ? '固定を外す' : '固定（常に表示）'}">${pinned ? '★' : '☆'}</span>
+        <span class="remove" onclick="event.stopPropagation(); deleteSavedFilter(${i})" title="削除">✕</span>
+    </span>`;
+}
 function renderSavedFilters() {
     const bar = document.getElementById('savedFiltersBar');
     if (!bar) return;
     const saved = getSavedFilters();
-    if (!saved.length) {
+    const pinned = [];
+    const recent = [];
+    saved.forEach((s, i) => {
+        if (s.pinned) pinned.push({ s, i });
+        else if (recent.length < 5) recent.push({ s, i });
+    });
+    if (!pinned.length && !recent.length) {
         bar.style.display = 'none';
         bar.innerHTML = '';
         return;
     }
     bar.style.display = 'flex';
-    bar.innerHTML = '<span class="label">最近のフィルター:</span>' + saved.map((s, i) =>
-        `<span class="saved-filter-chip" onclick="applySavedFilter(${i})" title="クリックでこの条件を適用">
-            ${escapeHtml(describeFilterState(s))}
-            <span class="remove" onclick="event.stopPropagation(); deleteSavedFilter(${i})" title="削除">✕</span>
-        </span>`
-    ).join('');
+    let html = '';
+    if (pinned.length) {
+        html += '<span class="label">固定:</span>' + pinned.map(x => savedFilterChipHtml(x.s, x.i)).join('');
+    }
+    if (recent.length) {
+        html += '<span class="label">最近:</span>' + recent.map(x => savedFilterChipHtml(x.s, x.i)).join('');
+    }
+    bar.innerHTML = html;
 }
 
 function extractHandle(url) {
