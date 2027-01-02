@@ -94,8 +94,16 @@ body {
 .loading { text-align: center; padding: 40px; color: #71767b; }
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; cursor: pointer; }
 .modal-overlay.active { display: flex; }
-.modal-overlay img { max-width: 95vw; max-height: 95vh; object-fit: contain; border-radius: 8px; }
-.modal-overlay video { max-width: 95vw; max-height: 95vh; border-radius: 8px; display: none; background: #000; }
+.modal-overlay img { max-width: 95vw; max-height: 85vh; object-fit: contain; border-radius: 8px; }
+.modal-overlay video { max-width: 95vw; max-height: 85vh; border-radius: 8px; display: none; background: #000; }
+.modal-content { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 95vw; cursor: default; }
+.modal-footer { display: flex; align-items: center; gap: 14px; background: rgba(32,35,39,0.95); border: 1px solid #2f3336; padding: 7px 16px; border-radius: 9999px; font-size: 13px; color: #e7e9ea; }
+.modal-footer .modal-author { cursor: pointer; }
+.modal-footer .modal-author:hover { text-decoration: underline; color: #1d9bf0; }
+.modal-footer a { color: #1d9bf0; text-decoration: none; white-space: nowrap; }
+.modal-footer a:hover { text-decoration: underline; }
+.gallery-open-btn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(0,0,0,0.65); color: #fff; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0.85; }
+.gallery-open-btn:hover { background: #1d9bf0; opacity: 1; }
 .back-to-top { position: fixed; bottom: 24px; right: 24px; background: #1d9bf0; color: white; border: none; border-radius: 9999px; width: 56px; height: 56px; font-size: 14px; cursor: pointer; display: none; align-items: center; justify-content: center; z-index: 100; box-shadow: 0 4px 12px rgba(29,155,240,0.45); flex-direction: column; line-height: 1.1; }
 .back-to-top:hover { background: #1a8cd8; }
 .back-to-top.visible { display: flex; }
@@ -174,8 +182,14 @@ body {
 </div>
 
 <div class="modal-overlay" id="imageModal">
-    <img src="" alt="" id="modalImage">
-    <video id="modalVideo" controls playsinline></video>
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <img src="" alt="" id="modalImage">
+        <video id="modalVideo" controls playsinline></video>
+        <div class="modal-footer" id="modalFooter" style="display:none;">
+            <span class="modal-author" id="modalAuthor" title="この投稿者のいいねだけ表示"></span>
+            <a id="modalTweetLink" href="#" target="_blank" rel="noopener">元ツイートを開く ↗</a>
+        </div>
+    </div>
 </div>
 <div class="modal-overlay" id="ngModal">
     <div class="ng-dialog" onclick="event.stopPropagation()">
@@ -505,12 +519,13 @@ function createTweetEl(t) {
     const handle = screenName ? '@' + screenName : extractHandle(t.url);
     const initial = name ? name[0].toUpperCase() : (handle ? handle[1].toUpperCase() : '?');
 
+    const key = getTweetKey(t);
     let mediaHtml = '';
     if (t.images && t.images.length > 0) {
         const count = Math.min(t.images.length, 4);
         mediaHtml += `<div class="tweet-images count-${count}">`;
         t.images.slice(0, 4).forEach(src => {
-            mediaHtml += `<img src="${src}" alt="" loading="lazy" onclick="openModal(event, '${src}')">`;
+            mediaHtml += `<img src="${src}" alt="" loading="lazy" onclick="openModal(event, '${src}', '${key}')">`;
         });
         mediaHtml += '</div>';
     }
@@ -524,7 +539,7 @@ function createTweetEl(t) {
             const thumb = v.thumbnail || '';
             const durStr = dur > 0 ? formatDuration(dur) : '';
             const click = backed
-                ? `openVideoModal(event, '${v.url}')`
+                ? `openVideoModal(event, '${v.url}', '${key}')`
                 : `openTweet(event, '${t.url || ''}')`;
             const imgTag = thumb
                 ? `<img src="${thumb}" alt="" loading="lazy">`
@@ -549,7 +564,6 @@ function createTweetEl(t) {
         ? `<span class="tweet-user" onclick="filterByAuthor('${screenName}')" title="この投稿者のいいねだけ表示">${name}</span> <span class="tweet-handle">${handle}</span>`
         : `<span class="tweet-user">${handle}</span>`;
 
-    const key = getTweetKey(t);
     const isFav = !!getFavs()[key];
     const dateHtml = t.date ? `<div class="tweet-date">${formatDate(t.date)}</div>` : '';
     const hasTranslation = !!(t.translated_text && t.translated_text !== t.text);
@@ -589,8 +603,9 @@ function createGalleryItems(t) {
         if (!src) return;
         const div = document.createElement('div');
         div.className = 'gallery-item';
-        div.innerHTML = `<img src="${src}" alt="" loading="lazy">`;
-        div.addEventListener('click', (e) => openModal(e, src));
+        div.innerHTML = `<img src="${src}" alt="" loading="lazy">
+            <button class="gallery-open-btn" onclick="openTweet(event, '${t.url || ''}')" title="元ツイートを開く">↗</button>`;
+        div.addEventListener('click', (e) => openModal(e, src, t));
         items.push(div);
     };
     (t.images || []).forEach(addImage);
@@ -603,9 +618,10 @@ function createGalleryItems(t) {
         div.className = 'gallery-item';
         div.innerHTML = `<img src="${thumb}" alt="" loading="lazy">
             <div class="video-play-icon">▶</div>
+            <button class="gallery-open-btn" onclick="openTweet(event, '${t.url || ''}')" title="元ツイートを開く">↗</button>
             ${dur > 0 ? `<span class="video-duration">${formatDuration(dur)}</span>` : ''}`;
         div.addEventListener('click', (e) => {
-            if (backed) openVideoModal(e, v.url);
+            if (backed) openVideoModal(e, v.url, t);
             else openTweet(e, t.url || '');
         });
         items.push(div);
@@ -863,8 +879,42 @@ function toggleOriginal(el) {
     el.textContent = hidden ? '翻訳元を隠す' : '翻訳元を表示';
 }
 
-function openModal(event, src) {
+let modalTweet = null;
+
+function updateModalFooter() {
+    const footer = document.getElementById('modalFooter');
+    const authorEl = document.getElementById('modalAuthor');
+    const link = document.getElementById('modalTweetLink');
+    const t = modalTweet;
+    if (!t) { footer.style.display = 'none'; return; }
+    footer.style.display = 'flex';
+    const name = t.author_name || '';
+    const handle = t.author_screen_name ? '@' + t.author_screen_name : '';
+    authorEl.textContent = [name, handle].filter(Boolean).join(' ') || '投稿者不明';
+    if (t.author_screen_name) {
+        authorEl.style.cursor = 'pointer';
+        authorEl.onclick = (e) => {
+            e.stopPropagation();
+            closeImageModal();
+            filterByAuthor(t.author_screen_name);
+        };
+    } else {
+        authorEl.style.cursor = 'default';
+        authorEl.onclick = null;
+    }
+    if (t.url) {
+        link.href = t.url;
+        link.style.display = 'inline';
+    } else {
+        link.style.display = 'none';
+    }
+}
+
+function openModal(event, src, tweet) {
     event.stopPropagation();
+    modalTweet = (typeof tweet === 'string')
+        ? (allTweets.find(x => getTweetKey(x) === tweet) || null)
+        : (tweet || null);
     const img = document.getElementById('modalImage');
     const vid = document.getElementById('modalVideo');
     vid.pause();
@@ -872,6 +922,7 @@ function openModal(event, src) {
     vid.style.display = 'none';
     img.style.display = '';
     img.src = src;
+    updateModalFooter();
     document.getElementById('imageModal').classList.add('active');
 }
 
@@ -880,14 +931,18 @@ function openTweet(event, url) {
     if (url) window.open(url, '_blank', 'noopener');
 }
 
-function openVideoModal(event, src) {
+function openVideoModal(event, src, tweet) {
     event.stopPropagation();
+    modalTweet = (typeof tweet === 'string')
+        ? (allTweets.find(x => getTweetKey(x) === tweet) || null)
+        : (tweet || null);
     const img = document.getElementById('modalImage');
     const vid = document.getElementById('modalVideo');
     img.style.display = 'none';
     img.removeAttribute('src');
     vid.src = src;
     vid.style.display = 'block';
+    updateModalFooter();
     document.getElementById('imageModal').classList.add('active');
     vid.play().catch(() => {});
 }
@@ -896,6 +951,9 @@ function closeImageModal() {
     const vid = document.getElementById('modalVideo');
     vid.pause();
     document.getElementById('imageModal').classList.remove('active');
+    modalTweet = null;
+    const footer = document.getElementById('modalFooter');
+    if (footer) footer.style.display = 'none';
 }
 
 document.getElementById('imageModal').addEventListener('click', closeImageModal);
