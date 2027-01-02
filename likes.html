@@ -91,8 +91,10 @@ body {
 .back-to-top { position: fixed; bottom: 24px; right: 24px; background: #1d9bf0; color: white; border: none; border-radius: 9999px; width: 56px; height: 56px; font-size: 14px; cursor: pointer; display: none; align-items: center; justify-content: center; z-index: 100; box-shadow: 0 4px 12px rgba(29,155,240,0.45); flex-direction: column; line-height: 1.1; }
 .back-to-top:hover { background: #1a8cd8; }
 .back-to-top.visible { display: flex; }
-.tweet-translation { color: #71767b; font-size: 13px; margin: 4px 0 8px; line-height: 1.5; border-left: 3px solid #2f3336; padding-left: 10px; }
-.tweet-translation a { color: #1d9bf0; }
+.translation-toggle { display: inline-block; color: #1d9bf0; font-size: 13px; cursor: pointer; margin: -4px 0 8px; }
+.translation-toggle:hover { text-decoration: underline; }
+.tweet-original { border-left: 3px solid #2f3336; padding-left: 10px; margin: 4px 0 8px; }
+.tweet-original .tweet-text { font-size: 14px; }
 .filter-loading { padding: 8px 16px; color: #1d9bf0; font-size: 13px; border-bottom: 1px solid #2f3336; background: rgba(29,155,240,0.08); text-align: center; }
 .saved-filters-bar { display: flex; gap: 6px; padding: 0 16px 10px; flex-wrap: wrap; align-items: center; }
 .saved-filters-bar .label { color: #71767b; font-size: 12px; margin-right: 2px; }
@@ -442,9 +444,12 @@ function createTweetEl(t) {
     const key = getTweetKey(t);
     const isFav = !!getFavs()[key];
     const dateHtml = t.date ? `<div class="tweet-date">${formatDate(t.date)}</div>` : '';
-    const translationHtml = (t.translated_text && t.translated_text !== t.text)
-        ? `<div class="tweet-translation">${linkify(t.translated_text)}</div>`
-        : '';
+    const hasTranslation = !!(t.translated_text && t.translated_text !== t.text);
+    const textHtml = hasTranslation
+        ? `<div class="tweet-text">${linkify(t.translated_text)}</div>
+           <span class="translation-toggle" onclick="toggleOriginal(this)">翻訳元を表示</span>
+           <div class="tweet-original" style="display:none;"><div class="tweet-text">${linkify(t.text)}</div></div>`
+        : `<div class="tweet-text">${linkify(t.text)}</div>`;
 
     div.innerHTML = `
         ${avatarHtml}
@@ -453,8 +458,7 @@ function createTweetEl(t) {
                 ${userHtml}
             </div>
             ${dateHtml}
-            <div class="tweet-text">${linkify(t.text)}</div>
-            ${translationHtml}
+            ${textHtml}
             ${quoteHtml(t.quote)}
             ${mediaHtml}
             <div class="tweet-actions">
@@ -649,6 +653,14 @@ function updateAuthorFilterBar() {
     }
 }
 
+
+function toggleOriginal(el) {
+    const orig = el.nextElementSibling;
+    if (!orig) return;
+    const hidden = orig.style.display === 'none';
+    orig.style.display = hidden ? 'block' : 'none';
+    el.textContent = hidden ? '翻訳元を隠す' : '翻訳元を表示';
+}
 
 function openModal(event, src) {
     event.stopPropagation();
