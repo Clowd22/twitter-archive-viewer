@@ -33,11 +33,17 @@ run_task() {
 
 run_task "いいねスクレイピング" "$PYTHON likes_scraper.py --max-scroll 150"
 run_task "ツイートスクレイピング" "$PYTHON tweets_scraper.py"
+run_task "画像・投稿者・引用取得" "$PYTHON fetch_images.py --workers 10"
+run_task "動画情報取得" "$PYTHON fetch_videos.py --workers 16"
+run_task "翻訳（Grok）" "$PYTHON translate_tweets.py --workers 2"
+run_task "pCloudメディアバックアップ" "$PYTHON backup_media.py --batch-size 1000 --workers 16"
+run_task "pCloud動画バックアップ" "$PYTHON backup_videos.py --batch-size 40 --workers 4"
+run_task "年別チャンク分割" "$PYTHON split_data.py"
 
 cd "$REPO" || exit 1
 
 # 変更があれば commit & push
-git add likes_data.json viewer_data.json
+git add likes_data.json viewer_data.json likes_chunks
 if git diff --cached --quiet; then
   echo "変更なし" >> "$LOG"
 else

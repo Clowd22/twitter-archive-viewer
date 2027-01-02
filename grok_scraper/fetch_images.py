@@ -52,6 +52,7 @@ def fetch_tweet_data(tweet_id):
 
         return {
             "images": [p.get("url", "") for p in photos if p.get("url")],
+            "author_id": author.get("id", ""),
             "author_name": author.get("name", ""),
             "author_screen_name": author.get("screen_name", ""),
             "author_avatar": author.get("avatar_url", ""),
@@ -93,6 +94,7 @@ def main():
             result = f.result()
             if result:
                 t["images"] = result["images"]
+                t["author_id"] = result.get("author_id", "")
                 t["author_name"] = result["author_name"]
                 t["author_screen_name"] = result["author_screen_name"]
                 t["author_avatar"] = result["author_avatar"]

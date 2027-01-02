@@ -64,6 +64,14 @@ body {
 .tweet-images img { width: 100%; height: 180px; object-fit: cover; cursor: pointer; display: block; }
 .tweet-images.count-1 img { height: auto; max-height: 600px; object-fit: contain; background: #0a0a0a; }
 .video-badge { display: inline-block; background: #1d9bf0; color: white; font-size: 12px; padding: 2px 8px; border-radius: 4px; margin-bottom: 8px; }
+.video-grid { display: grid; gap: 4px; border-radius: 16px; overflow: hidden; margin-bottom: 8px; grid-template-columns: 1fr 1fr; }
+.video-grid.count-1 { grid-template-columns: 1fr; }
+.video-item { position: relative; cursor: pointer; background: #000; display: block; overflow: hidden; }
+.video-item img { width: 100%; height: 180px; object-fit: cover; display: block; }
+.video-grid.count-1 .video-item img { height: auto; max-height: 600px; object-fit: contain; }
+.video-play-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px; pointer-events: none; }
+.video-duration { position: absolute; bottom: 6px; right: 6px; background: rgba(0,0,0,0.75); color: #fff; font-size: 11px; padding: 2px 5px; border-radius: 4px; }
+.video-overlimit { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,0.75); color: #fff; font-size: 11px; padding: 2px 5px; border-radius: 4px; }
 .tweet-link { color: #1d9bf0; font-size: 13px; text-decoration: none; }
 .tweet-link:hover { text-decoration: underline; }
 .tweet-actions { display: flex; gap: 16px; margin-top: 6px; }
@@ -81,6 +89,7 @@ body {
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; cursor: pointer; }
 .modal-overlay.active { display: flex; }
 .modal-overlay img { max-width: 95vw; max-height: 95vh; object-fit: contain; border-radius: 8px; }
+.modal-overlay video { max-width: 95vw; max-height: 95vh; border-radius: 8px; display: none; background: #000; }
 .back-to-top { position: fixed; bottom: 24px; right: 24px; background: #1d9bf0; color: white; border: none; border-radius: 9999px; width: 56px; height: 56px; font-size: 14px; cursor: pointer; display: none; align-items: center; justify-content: center; z-index: 100; box-shadow: 0 4px 12px rgba(29,155,240,0.45); flex-direction: column; line-height: 1.1; }
 .back-to-top:hover { background: #1a8cd8; }
 .back-to-top.visible { display: flex; }
@@ -139,6 +148,7 @@ body {
 
 <div class="modal-overlay" id="imageModal">
     <img src="" alt="" id="modalImage">
+    <video id="modalVideo" controls playsinline></video>
 </div>
 <button class="back-to-top" id="backToTop">↑<span style="font-size:10px;">トップ</span></button>
 
@@ -296,6 +306,13 @@ function linkify(text) {
     return out;
 }
 
+function formatDuration(sec) {
+    sec = Math.round(Number(sec) || 0);
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 function formatDate(dateStr) {
     if (!dateStr) return '';
     try {
@@ -354,7 +371,30 @@ function createTweetEl(t) {
         });
         mediaHtml += '</div>';
     }
-    if (t.has_video) {
+    if (t.videos && t.videos.length > 0) {
+        const vcount = Math.min(t.videos.length, 4);
+        mediaHtml += `<div class="video-grid count-${vcount}">`;
+        t.videos.slice(0, 4).forEach(v => {
+            const dur = Number(v.duration) || 0;
+            const over = dur > 300;
+            const backed = (v.url || '').includes('filedn.com');
+            const thumb = v.thumbnail || '';
+            const durStr = dur > 0 ? formatDuration(dur) : '';
+            const click = backed
+                ? `openVideoModal(event, '${v.url}')`
+                : `openTweet(event, '${t.url || ''}')`;
+            const imgTag = thumb
+                ? `<img src="${thumb}" alt="" loading="lazy">`
+                : `<div style="width:100%;height:180px;background:#202327;"></div>`;
+            mediaHtml += `<div class="video-item" onclick="${click}">
+                ${imgTag}
+                <div class="video-play-icon">▶</div>
+                ${durStr ? `<span class="video-duration">${durStr}</span>` : ''}
+                ${over ? `<span class="video-overlimit">5分超・元ツイート</span>` : ''}
+            </div>`;
+        });
+        mediaHtml += '</div>';
+    } else if (t.has_video) {
         mediaHtml += `<span class="video-badge">▶ 動画あり（元ツイートで再生）</span>`;
     }
 
@@ -450,7 +490,7 @@ function applyFiltersFull() {
 function applyFilters(keepDisplay = false) {
     filteredTweets = allTweets.filter(t => {
         if (currentFilter === 'image' && (!t.images || t.images.length === 0)) return false;
-        if (currentFilter === 'video' && !t.has_video) return false;
+        if (currentFilter === 'video' && !(t.has_video || (t.videos && t.videos.length > 0))) return false;
         if (currentFilter === 'fav' && !getFavs()[getTweetKey(t)]) return false;
         if (currentAuthor && (t.author_screen_name || '') !== currentAuthor) return false;
         if (currentSearch) {
@@ -529,11 +569,36 @@ function renderAuthorStats() {
 
 function openModal(event, src) {
     event.stopPropagation();
-    document.getElementById('modalImage').src = src;
+    const img = document.getElementById('modalImage');
+    const vid = document.getElementById('modalVideo');
+    vid.pause();
+    vid.removeAttribute('src');
+    vid.style.display = 'none';
+    img.style.display = '';
+    img.src = src;
     document.getElementById('imageModal').classList.add('active');
 }
 
+function openTweet(event, url) {
+    event.stopPropagation();
+    if (url) window.open(url, '_blank', 'noopener');
+}
+
+function openVideoModal(event, src) {
+    event.stopPropagation();
+    const img = document.getElementById('modalImage');
+    const vid = document.getElementById('modalVideo');
+    img.style.display = 'none';
+    img.removeAttribute('src');
+    vid.src = src;
+    vid.style.display = 'block';
+    document.getElementById('imageModal').classList.add('active');
+    vid.play().catch(() => {});
+}
+
 document.getElementById('imageModal').addEventListener('click', () => {
+    const vid = document.getElementById('modalVideo');
+    vid.pause();
     document.getElementById('imageModal').classList.remove('active');
 });
 

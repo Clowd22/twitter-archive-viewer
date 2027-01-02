@@ -1,5 +1,6 @@
 # Windows 版 自動更新ランナー（タスクスケジューラ「ログオン時」用）
-# 処理: いいね/ツイートスクレイピング → 画像・投稿者取得 → pCloudバックアップ → git push → Discord通知
+# 処理: スクレイピング → 画像・投稿者・引用取得 → 動画取得 → 翻訳 → pCloudバックアップ → 分割 → git push → Discord通知
+# 注意: likes_data.json を書き換える処理は必ず順番に実行する（並行実行すると競合する）
 $ErrorActionPreference = "Continue"
 
 $repo      = "C:\Users\shu\Documents\python_lesson\twitter-archive-viewer"
@@ -37,11 +38,15 @@ function Step([string]$label, [scriptblock]$run) {
 Set-Location $grok
 Step "likes_scraper"        { & $py likes_scraper.py --max-scroll 150 }
 Step "tweets_scraper"       { & $py tweets_scraper.py }
-Step "fetch_images"         { & $py fetch_images.py }
-Step "backup_media_pcloud"  { & $py backup_media.py }
+Step "fetch_images"         { & $py fetch_images.py --workers 10 }
+Step "fetch_videos"         { & $py fetch_videos.py --workers 16 }
+Step "translate_tweets"     { & $py translate_tweets.py --workers 2 }
+Step "backup_media_pcloud"  { & $py backup_media.py --batch-size 1000 --workers 16 }
+Step "backup_videos_pcloud" { & $py backup_videos.py --batch-size 40 --workers 4 }
+Step "split_data"           { & $py split_data.py }
 
 Set-Location $repo
-& git add likes_data.json viewer_data.json *>> $log
+& git add likes_data.json viewer_data.json likes_chunks *>> $log
 & git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) {
     "=== git commit & push ===" | Add-Content -Path $log -Encoding utf8
